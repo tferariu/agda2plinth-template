@@ -64,13 +64,6 @@ ada = (0 , 0)
 
 
 
-\newcommand\libMap{%
-\begin{code}
-data Map (k v : Set) : Set where
-  mkMap : List (k × v) -> Map k v
-\end{code}
-}
-
 
 \newcommand\libRational{%
 \begin{code}

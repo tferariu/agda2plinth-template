@@ -87,6 +87,13 @@ ac=ac (cs , tn) rewrite n=n cs | n=n tn = refl
 \end{code}
 }
 
+\newcommand\libAndFalse{%
+\begin{code}
+&&false : ∀ (a : Bool) -> (a && false) ≡ true -> ⊥
+&&false true ()
+\end{code}
+}
+
 
 \begin{code}[hide]
 
@@ -209,8 +216,7 @@ n≠n n p rewrite n=n n = get⊥ p
 /=to≢ (N.suc a) zero pf = λ ()
 /=to≢ (N.suc a) (N.suc b) pf = λ { refl → n≠n a (unNot pf)}
 
-&&false : ∀ (a : Bool) -> (a && false) ≡ true -> ⊥
-&&false true ()
+
 
 &&2false : ∀ (a b : Bool) -> (a && b && false) ≡ true -> ⊥
 &&2false true true ()
@@ -368,7 +374,8 @@ ltNatFalseToGeq' zero zero pf = refl
 ltNatFalseToGeq' (N.suc a) zero pf = refl
 ltNatFalseToGeq' (N.suc a) (N.suc b) pf = ltNatFalseToGeq' a b pf
 
-ltIntFalseToGeq : ∀ (a b : Integer) -> ltInteger a b ≡ false -> (ltInteger b a || eqInteger a b) ≡ true
+ltIntFalseToGeq : ∀ (a b : Integer)
+  -> ltInteger a b ≡ false -> (ltInteger b a || eqInteger a b) ≡ true
 ltIntFalseToGeq (+_ a) (+_ b) pf = ltNatFalseToGeq a b pf
 ltIntFalseToGeq (+_ a) (negsuc b) pf = refl
 ltIntFalseToGeq (negsuc a) (negsuc b) pf = ltNatFalseToGeq' b a pf

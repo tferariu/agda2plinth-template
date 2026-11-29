@@ -181,32 +181,6 @@
 
 
 
-\newcommand\libMap{%
-\begin{code}%
-\>[0]\AgdaKeyword{data}\AgdaSpace{}%
-\AgdaDatatype{Map}\AgdaSpace{}%
-\AgdaSymbol{(}\AgdaBound{k}\AgdaSpace{}%
-\AgdaBound{v}\AgdaSpace{}%
-\AgdaSymbol{:}\AgdaSpace{}%
-\AgdaPrimitive{Set}\AgdaSymbol{)}\AgdaSpace{}%
-\AgdaSymbol{:}\AgdaSpace{}%
-\AgdaPrimitive{Set}\AgdaSpace{}%
-\AgdaKeyword{where}\<%
-\\
-\>[0][@{}l@{\AgdaIndent{0}}]%
-\>[2]\AgdaInductiveConstructor{mkMap}\AgdaSpace{}%
-\AgdaSymbol{:}\AgdaSpace{}%
-\AgdaDatatype{List}\AgdaSpace{}%
-\AgdaSymbol{(}\AgdaBound{k}\AgdaSpace{}%
-\AgdaOperator{\AgdaRecord{×}}\AgdaSpace{}%
-\AgdaBound{v}\AgdaSymbol{)}\AgdaSpace{}%
-\AgdaSymbol{->}\AgdaSpace{}%
-\AgdaDatatype{Map}\AgdaSpace{}%
-\AgdaBound{k}\AgdaSpace{}%
-\AgdaBound{v}\<%
-\end{code}
-}
-
 
 \newcommand\libRational{%
 \begin{code}%
@@ -275,14 +249,14 @@
 \AgdaBound{b}\AgdaSpace{}%
 \AgdaBound{c}\AgdaSpace{}%
 \AgdaSymbol{=}%
-\>[136I]\AgdaSymbol{(}\AgdaFunction{numerator}\AgdaSpace{}%
+\>[119I]\AgdaSymbol{(}\AgdaFunction{numerator}\AgdaSpace{}%
 \AgdaBound{b}\AgdaSpace{}%
 \AgdaOperator{\AgdaField{==}}\AgdaSpace{}%
 \AgdaFunction{numerator}\AgdaSpace{}%
 \AgdaBound{c}\AgdaSymbol{)}\AgdaSpace{}%
 \AgdaOperator{\AgdaFunction{\&\&}}\<%
 \\
-\>[.][@{}l@{}]\<[136I]%
+\>[.][@{}l@{}]\<[119I]%
 \>[17]\AgdaSymbol{(}\AgdaFunction{denominator}\AgdaSpace{}%
 \AgdaBound{b}\AgdaSpace{}%
 \AgdaOperator{\AgdaField{==}}\AgdaSpace{}%

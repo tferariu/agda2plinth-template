@@ -385,7 +385,7 @@ appendLem : ∀ (x : PubKeyHash) (a b : List PubKeyHash)
 
 \newcommand\msProp{%
 \begin{code}
-prop : ∀ {v pkh d sigs tok} (s s' : State) (par : MParams)
+propG : ∀ {v pkh d sigs tok} (s s' : State) (par : MParams)
   (asigs asigs' asigs'' : List PubKeyHash)
   -> asigs ≡ (authSigs par)
   -> asigs ≡ (asigs' ++ asigs'')
@@ -403,13 +403,13 @@ prop : ∀ {v pkh d sigs tok} (s s' : State) (par : MParams)
 
 \newcommand\msPropP{%
 \begin{code}
-prop {v} {pkh} {d} {sigs} {tok} s1 s2 par .(asigs1 ++ []) asigs1 []
+propG {v} {pkh} {d} {sigs} {tok} s1 s2 par .(asigs1 ++ []) asigs1 []
   refl refl refl refl refl refl refl refl refl refl = nil
-prop {v} {pkh} {d} {sigs} {tok} s1 s2 par
+propG {v} {pkh} {d} {sigs} {tok} s1 s2 par
   .(asigs1 ++ x ∷ asigs2) asigs1 (x ∷ asigs2)
   refl refl refl refl refl refl refl refl refl refl
   = cons (TAdd (∈Lem asigs1 asigs2 x) refl refl refl refl)
-    (prop s' s2 par (asigs1 ++ x ∷ asigs2) (asigs1 ++ [ x ]) asigs2 refl
+    (propG s' s2 par (asigs1 ++ x ∷ asigs2) (asigs1 ++ [ x ]) asigs2 refl
     (appendLem x asigs1 asigs2) refl refl refl refl refl refl refl refl)
     where
       s' = record
@@ -427,7 +427,7 @@ prop {v} {pkh} {d} {sigs} {tok} s1 s2 par
 
 \newcommand\msPropOne{%
 \begin{code}
-prop1 : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
+prop : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
   -> datum s ≡ (tok , Collecting v pkh d sigs)
   -> datum s' ≡ (tok , Collecting v pkh d (insertList (authSigs par) sigs))
   -> outVal s ≡ outVal s'
@@ -437,7 +437,7 @@ prop1 : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
   -> threadTokCS s ≡ threadTokCS s'
   -> tsig s' ≡ finalSig (authSigs par) (tsig s)
   -> par ⊢ s ~[ (makeIs (authSigs par)) ]~* s'
-prop1 s s' par p1 p2 p3 p4 p5 p6 p7 p8  = prop s s' par
+prop s s' par p1 p2 p3 p4 p5 p6 p7 p8  = propG s s' par
   (authSigs par) [] (authSigs par) refl refl p1 p2 p3 p4 p5 p6 p7 p8
 \end{code}
 }
@@ -581,7 +581,7 @@ liqLem {v} {pkh} {d} {sigs} {tok}
   s2@record { outVal = oV ; tsig = sig } par (Col p1 p2 p3 p4)
   (p5 , p6 , p7) refl refl refl refl refl
   = multiStepLem par s1 s' s2 (makeIs (authSigs par)) [ Pay ]
-    (prop1 s1 s' par refl refl refl refl refl refl refl refl)
+    (prop s1 s' par refl refl refl refl refl refl refl refl)
     (cons (TPay (N.≤-trans p6 (uil (authSigs par) sigs p5))
     refl refl refl refl) nil)
   where
@@ -1036,36 +1036,36 @@ runningImpliesValidator par (tok , Collecting v pkh d sigs) i ctx
 
 -- Being in the initial model state implies we can mint a token
 initialImpliesMinting : ∀ (par : Params) (adr : Address) (oref : TxOutRef)
-  (tn : TokenName) (top : ⊤) (ctx : ScriptContext)
+  (tn : TokenName) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getMintS ctx
      × continuing ctx ≡ true
      × getMintedAmount ctx ≡ 1
      × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
-  -> agdaPolicy par adr oref tn top ctx ≡ true
-initialImpliesMinting par adr oref tn top record { outputDatum = ((cs , tn) , Holding) }
+  -> agdaPolicy par adr oref tn tt ctx ≡ true
+initialImpliesMinting par adr oref tn record { outputDatum = ((cs , tn) , Holding) }
   (TStart refl p2 refl p4 p5 p6 , refl , refl , p9)
   rewrite n=n oref | ac=ac (cs , tn) | p2 | p4 | p5 | p6 | p9 = refl
 
 -- Getting to the terminal state implies that the validator returns true and a token can be burned
 stopImpliesBoth : ∀ (par : Params) (d : Datum) (adr : Address) (oref : TxOutRef)
-  (tn : TokenName) (top : ⊤) (i : Redeemer) (ctx : ScriptContext)
+  (tn : TokenName) (i : Redeemer) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true)
   -> (agdaValidator par d i ctx &&
-     agdaPolicy par adr oref tn top ctx) ≡ true
-stopImpliesBoth par d adr oref tn top i ctx (TStop refl p2 , refl , refl , p5 )
+     agdaPolicy par adr oref tn tt ctx) ≡ true
+stopImpliesBoth par d adr oref tn i ctx (TStop refl p2 , refl , refl , p5 )
   rewrite p2 | p5 = refl
 
-finalImpliesBoth : ∀ {tn i} (par : Params) (d : Datum) (adr : Address)
-  (oref : TxOutRef) (ctx : ScriptContext)
+finalImpliesBoth : ∀ {oref tn i} (par : Params) (d : Datum)
+  (adr : Address) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true)
   -> (agdaValidator par d i ctx && agdaPolicy par adr oref tn tt ctx) ≡ true
-finalImpliesBoth par d adr oref ctx (TStop refl p2 , refl , refl , p5 )
+finalImpliesBoth par d adr ctx (TStop refl p2 , refl , refl , p5 )
   rewrite p2 | p5 = refl
 
 
@@ -1158,20 +1158,20 @@ totalEquiv = record
                ctx@record { mint = (negsuc zero) } } } pf
                → bothImplyFinal par dat adr oref tn red ctx refl pf ;
              { arg@record { par = par ; dat = dat ; red = red ; ctx =
-               ctx@record { mint = (negsuc (N.suc n)) } } } pf
+               ctx@record { mint = (negsuc (suc n)) } } } pf
                → ⊥-elim (&&false (agdaValidator par dat red ctx) pf) }
   ; from = λ { { arg@record { par = par ; dat = dat ; red = red ; ctx =
                  ctx@record { mint = pos zero } } } pf
                  → runningImpliesValidator par dat red ctx pf ;
                { arg@record { par = par ; adr = adr ; oref = oref ;
                  tn = tn ; ctx = ctx@record { mint = pos 1 } } } pf
-                 → initialImpliesMinting par adr oref tn tt ctx pf ;
-               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) } } }
+                 → initialImpliesMinting par adr oref tn ctx pf ;
+               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) }}}
                  (p1 , p2 , () , p4) ;
                { arg@record { par = par ; adr = adr ; oref = oref ; dat = dat ;
                  ctx = ctx@record { mint = (negsuc zero) } } } pf
-                 → finalImpliesBoth par dat adr oref ctx pf ;
-               { arg@record { ctx = ctx@record { mint = (negsuc (N.suc n)) } } }
+                 → finalImpliesBoth par dat adr ctx pf ;
+               { arg@record { ctx = ctx@record { mint = (negsuc (suc n)) }}}
                  (p1 , p2 , () , p4) } }
 
 
@@ -1200,7 +1200,7 @@ inputRewrite par s s' Cancel (TCancel x x₁ x₂ x₃) = TCancel x x₁ x₂ x�
 onlyAuthorizedCanSign : ∀ (par : MParams) (s s' : State) (pkh : PubKeyHash)
   -> pkh ∉ par .authSigs
   -> ¬ (par ⊢ s ~[ Add pkh ]~> s')
-onlyAuthorizedCanSign par s s' pkh pf (TAdd p1 p2 p3 p4 p5) = pf p1
+onlyAuthorizedCanSign par s s' pkh p (TAdd p1 p2 p3 p4 p5) = p p1
 \end{code}
 }
 

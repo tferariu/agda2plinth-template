@@ -375,26 +375,26 @@ runningImpliesValidator record { sellCurr = sellC ; buyCurr = buyC } d (Exchange
     
 -- Being in the initial model state implies we can mint a token
 initialImpliesMinting : ∀ (par : Params) (adr : Address)
-  (oref : TxOutRef) (tn : TokenName) (top : ⊤) (ctx : ScriptContext)
+  (oref : TxOutRef) (tn : TokenName) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getMintS ctx
      × continuing ctx ≡ true
      × getMintedAmount ctx ≡ 1
      × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
-  -> agdaPolicy par adr oref tn top ctx ≡ true
+  -> agdaPolicy par adr oref tn tt ctx ≡ true
 
-initialImpliesMinting record { sellCurr = sellC ; buyCurr = buyC } adr oref tn top ctx ((TStart refl refl p3) , refl , refl , p6 )
+initialImpliesMinting record { sellCurr = sellC ; buyCurr = buyC } adr oref tn ctx ((TStart refl refl p3) , refl , refl , p6 )
   rewrite ac=ac (ownAssetClass tn ctx) | n=n oref | p3 | p6 = refl
   
 -- Getting to the terminal state implies that the validator returns true and a token can be burned
-finalImpliesBoth : ∀ {tn i} (par : Params) (d : Datum)
-  (adr : Address) (oref : TxOutRef) (ctx : ScriptContext)
+finalImpliesBoth : ∀ {oref tn i} (par : Params) (d : Datum)
+  (adr : Address) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true)
   -> ((agdaValidator par d i ctx && agdaPolicy par adr oref tn tt ctx) ≡ true)
 
-finalImpliesBoth par d adr oref ctx ((TStop refl) , refl , refl , p4 ) rewrite n=n (owner (d .snd)) | p4 = refl
+finalImpliesBoth par d adr ctx ((TStop refl) , refl , refl , p4 ) rewrite n=n (owner (d .snd)) | p4 = refl
 
 -- Defining the components for the equivalence relation between the model and the validator.
 
@@ -474,20 +474,20 @@ totalEquiv = record
                ctx@record { mint = (negsuc zero) } } } pf
                → bothImplyFinal par dat adr oref tn red ctx refl pf ;
              { arg@record { par = par ; dat = dat ; red = red ; ctx =
-               ctx@record { mint = (negsuc (N.suc n)) } } } pf
+               ctx@record { mint = (negsuc (suc n)) } } } pf
                → ⊥-elim (&&false (agdaValidator par dat red ctx) pf) }
   ; from = λ { { arg@record { par = par ; dat = dat ; red = red ; ctx =
                  ctx@record { mint = pos zero } } } pf
                  → runningImpliesValidator par dat red ctx pf ;
                { arg@record { par = par ; adr = adr ; oref = oref ;
                  tn = tn ; ctx = ctx@record { mint = pos 1 } } } pf
-                 → initialImpliesMinting par adr oref tn tt ctx pf ;
-               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) } } }
+                 → initialImpliesMinting par adr oref tn ctx pf ;
+               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) }}}
                  (p1 , p2 , () , p4) ;
                { arg@record { par = par ; adr = adr ; oref = oref ; dat = dat ;
                  ctx = ctx@record { mint = (negsuc zero) } } } pf
-                 → finalImpliesBoth par dat adr oref ctx pf ;
-               { arg@record { ctx = ctx@record { mint = (negsuc (N.suc n)) } } }
+                 → finalImpliesBoth par dat adr ctx pf ;
+               { arg@record { ctx = ctx@record { mint = (negsuc (suc n)) }}}
                  (p1 , p2 , () , p4) } }
 
 

@@ -266,8 +266,8 @@ postulate
          -> geq (a - b) c ≡ true
          
   lovelaceLemma : ∀ (a : Value) 
-                        -> (lovelaces a >= lovelaces x2MinValue) ≡ true
-                        -> geq a x2MinValue ≡ true
+                -> (lovelaces a >= lovelaces x2MinValue) ≡ true
+                -> geq a x2MinValue ≡ true
 
 
 checkMinValue : Value -> Bool
@@ -370,5 +370,16 @@ switchSides a b c p rewrite sym p
 switchSides' : ∀ (a b c : Value) -> a + b ≡ c -> a ≡ c - b
 switchSides' a b c p rewrite sym p
   | assocVal a b (negValue b) | v-v b | addValIdR a = refl
+\end{code}
+}
+
+
+\newcommand\vTest{%
+\begin{code}
+--lemma : ∀ {a b c : Value} -> eqValue a b ≡ true -> addValue ≡ 
+
+--test : ∀ {a a' b b' : Value} -> eqValue a a' ≡ true -> eqValue b b' ≡ true
+--  -> eqValue (addValue a b) (addValue a' b') ≡ true
+--test {a} {a'} {b} {b'} = {!!}
 \end{code}
 }

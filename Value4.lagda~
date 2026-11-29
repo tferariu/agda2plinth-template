@@ -1,0 +1,269 @@
+\begin{code}[hide]
+
+open import Lib
+open import Haskell.Prelude hiding (lookup) renaming (True to true; False to false)
+open import Relation.Binary.PropositionalEquality.Core
+
+module Value4 where
+
+-- Defining an abstract Value, does not get exported since Value exists in Plinth
+-- We cannot use the same definitions as Plinth because they are optimized for
+-- Blockchain use and not amenable to proofs.
+-- https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/src/PlutusLedgerApi.V1.Value.html#Value
+
+\end{code}
+
+
+\newcommand\vDef{%
+\begin{code}
+postulate
+  Value : Set
+\end{code}
+}
+
+\newcommand\vEq{%
+\begin{code}
+postulate
+  eqValue : Value -> Value -> Bool
+\end{code}
+}
+
+
+\newcommand\vAdd{%
+\begin{code}
+postulate
+  addValue : Value -> Value -> Value
+\end{code}
+}
+
+\newcommand\vSub{%
+\begin{code}
+postulate
+  negValue : Value -> Value
+
+subValue : Value -> Value -> Value
+subValue v1 v2 = addValue v1 (negValue v2)
+\end{code}
+}
+
+
+\newcommand\vLt{%
+\begin{code}
+postulate
+  geq : Value -> Value -> Bool
+\end{code}
+}
+
+\newcommand\vOthers{%
+\begin{code}
+leq : Value -> Value -> Bool
+leq l r = geq r l
+
+gt : Value -> Value -> Bool
+gt l r = geq l r && not (eqValue l r)
+
+lt : Value -> Value -> Bool
+lt l r = leq l r && not (eqValue l r)
+\end{code}
+}
+
+\newcommand\vBuiltin{%
+\begin{code}
+postulate
+  emptyValue : Value
+  minValue : Value
+  
+x2MinValue : Value
+x2MinValue = addValue minValue minValue
+\end{code}
+}
+
+\newcommand\vInstance{%
+\begin{code}
+instance
+  iEqValue : Eq Value
+  iEqValue ._==_ = eqValue
+
+  iOrdFromLessThanValue : OrdFromLessThan Value
+  iOrdFromLessThanValue .OrdFromLessThan._<_ = lt
+
+  iOrdVal : Ord Value
+  iOrdVal = record
+    { OrdFromLessThan iOrdFromLessThanValue }
+
+  iNumberValue : Number Value
+  iNumberValue = record { Constraint = λ x → ⊤ ; fromNat = λ n → emptyValue }
+
+  iNumValue : Num Value
+  iNumValue .MinusOK _ _         = ⊤
+  iNumValue .NegateOK _          = ⊤
+  iNumValue .Num.FromIntegerOK _ = ⊤
+  iNumValue ._+_ x y             = addValue x y 
+  iNumValue ._-_ x y             = subValue x y 
+  iNumValue ._*_ x y             = x 
+  iNumValue .negate x            = negValue x 
+  iNumValue .abs x               = x 
+  iNumValue .signum x            = x 
+  iNumValue .fromInteger n       = emptyValue
+\end{code}
+}
+
+\newcommand\vLovelaces{%
+\begin{code}
+postulate
+  lovelaces : Value -> Integer
+\end{code}
+}
+
+                                         
+\newcommand\vHelper{%
+\begin{code}                                       
+  assetClassValueOf : Value -> AssetClass -> Integer
+  assetClassValue : AssetClass -> Integer -> Value
+\end{code}
+}
+
+
+\newcommand\vPostulate{%
+\begin{code}
+postulate
+  commVal : ∀ (a b : Value) -> a + b ≡ b + a
+  assocVal : ∀ (a b c : Value) -> (a + b) + c ≡ a + (b + c)
+  ==vto≡ : ∀ (a b : Value) -> (a == b) ≡ true -> a ≡ b
+  ≡vto== : ∀ (a b : Value) -> a ≡ b -> (a == b) ≡ true
+\end{code}
+}
+
+
+\newcommand\vSumLem{%
+\begin{code}
+postulate
+  sumLemma : ∀ (a b : Value)
+           -> geq a emptyValue ≡ true
+           -> geq b emptyValue ≡ true
+           -> geq (a + b) emptyValue ≡ true
+\end{code}
+}
+
+
+\newcommand\vValID{%
+\begin{code}
+postulate
+  addValIdL : ∀ (a : Value) -> emptyValue + a ≡ a
+  addValIdR : ∀ (a : Value) -> a + emptyValue ≡ a
+\end{code}
+}
+
+
+\newcommand\vDN{%
+\begin{code}
+postulate
+  v-v : ∀ (a : Value) -> a - a ≡ emptyValue
+\end{code}
+}
+
+
+
+\newcommand\vGEQRefl{%
+\begin{code}
+postulate
+  geqRefl : ∀ (a : Value) -> geq a a ≡ true
+\end{code}
+}
+
+\newcommand\vGEQMono{%
+\begin{code}
+postulate
+  geqMono : ∀ {a b c d : Value}
+    -> geq a b ≡ true -> geq c d ≡ true
+    -> geq (a + c) (b + d) ≡ true
+  geqMonoR : ∀ {a b : Value} (c : Value)
+    -> geq a b ≡ true -> geq (a + c) (b + c) ≡ true
+  geqMonoL : ∀ {a b : Value} (c : Value)
+    -> geq a b ≡ true -> geq (c + a) (c + b) ≡ true
+\end{code}
+}
+
+
+
+\begin{code}[hide]
+  eqSym : ∀ (a b : Value) -> (a == b) ≡ (b == a)
+
+  doubleNeg : ∀ (a : Value) -> a ≡ negValue (negValue a)
+  
+  geqTrans : ∀ (a b c : Value) -> geq a b ≡ true
+    -> geq b c ≡ true -> geq a c ≡ true
+
+  lovelaceLemma : ∀ (a : Value) 
+                -> (lovelaces a >= lovelaces x2MinValue) ≡ true
+                -> geq a x2MinValue ≡ true
+  lovelaceLT : (lovelaces minValue < lovelaces x2MinValue) ≡ true
+
+  notGeqToLt : ∀ (a b : Value) -> geq a b ≡ false -> lt a b ≡ true
+
+
+
+ltToGt : ∀ (a b : Value) -> lt a b ≡ true -> gt b a ≡ true
+ltToGt a b p rewrite (eqSym a b) = p
+
+auxGAT : ∀ (a b c d : Value)
+  -> geq (a + b - b) (b + c + d - b) ≡ true -> geq a (d + c) ≡ true
+auxGAT a b c d p rewrite assocVal a b (negValue b)
+  | commVal b c | assocVal c b d | assocVal c (b + d) (negValue b)
+  | commVal b d | assocVal d b (negValue b) | v-v b | addValIdR a
+  | addValIdR d | commVal c d = p
+
+geqAddTrans : ∀ (a b c d : Value)
+            -> geq a (b + c) ≡ true
+            -> geq b d ≡ true
+            -> geq a (d + c) ≡ true
+geqAddTrans a b c d p1 p2
+  = auxGAT a b c d (geqMonoR (negValue b) (geqMono p1 p2))
+
+auxGS : ∀ (a b c : Value) -> geq (a - b) (b + c - b) ≡ true -> geq (a - b) c ≡ true
+auxGS a b c p rewrite commVal b c | assocVal c b (negValue b)
+  | v-v b | addValIdR c = p
+
+geqSub : ∀ (a b c : Value)
+       -> geq a (b + c) ≡ true
+       -> geq (a - b) c ≡ true
+geqSub a b c p = auxGS a b c (geqMonoR (negValue b) p)
+
+checkMinValue : Value -> Bool
+checkMinValue v = (assetClassValueOf v ada) >= 3
+\end{code}
+
+
+\newcommand\vEqV{%
+\begin{code}
+v=v : ∀ (a : Value) -> (a == a) ≡ true
+v=v a = ≡vto== a a refl
+\end{code}
+}
+
+\newcommand\vDiffLem{%
+\begin{code}
+diffLemma : ∀ (a b : Value) -> geq a b ≡ true
+          -> geq (a - b) emptyValue ≡ true
+diffLemma a b p rewrite sym (v-v b)
+  = geqMonoR (negValue b) p
+\end{code}
+}
+
+
+\newcommand\vSSone{%
+\begin{code}
+switchSides : ∀ (a b c : Value) -> a - b ≡ c -> a ≡ c + b
+switchSides a b c p rewrite sym p
+  | assocVal a (negValue b) b | commVal (negValue b) b
+  | v-v b | addValIdR a = refl
+\end{code}
+}
+
+\newcommand\vSStwo{%
+\begin{code}
+switchSides' : ∀ (a b c : Value) -> a + b ≡ c -> a ≡ c - b
+switchSides' a b c p rewrite sym p
+  | assocVal a b (negValue b) | v-v b | addValIdR a = refl
+\end{code}
+}

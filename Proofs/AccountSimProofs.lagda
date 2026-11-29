@@ -420,8 +420,9 @@ validity {s} p (TWithdraw {val = val} {v = v} refl p2 p3 p4 p5 refl refl)
 validity {s} p (TTransfer {par} {from} {to} {val} {vF = vF} {vT = vT}
          refl p2 p3 p4 p5 p6 p7 refl p9)
          = let map = accMap s in
-           insertLem (insert to (vT + val) map) (vF - val) (diffLemma vF val p6)
-           (insertLem map (vT + val) (sumLemma vT val (geqLem map vT p p4) p5) p)
+           insertLem (insert to (vT + val) map) (vF - val)
+           (diffLemma vF val p6) (insertLem map (vT + val)
+           (sumLemma vT val (geqLem map vT p p4) p5) p)
 \end{code}
 } 
 
@@ -443,7 +444,8 @@ sumVal ((k , v) ∷ xs) = v + sumVal xs
 \newcommand\mInternalVal{%
 \begin{code}
 internalVal : State -> Value
-internalVal s = sumVal (accMap s) + minValue + assetClassValue (threadToken s) 1
+internalVal s = sumVal (accMap s) + minValue
+                + assetClassValue (threadToken s) 1
 \end{code}
 }
 
@@ -704,7 +706,8 @@ multiStepInvariant : ∀ {s s' is par}
   -> par ⊢ s ~[ is ]~* s'
   -> invariant s'
 multiStepInvariant p nil = p
-multiStepInvariant p (cons t ts) = multiStepInvariant (stateInvariant p t) ts
+multiStepInvariant p (cons t ts)
+  = multiStepInvariant (stateInvariant p t) ts
 \end{code}
 }
 
@@ -1178,8 +1181,8 @@ getS dat ctx = record
 
 \newcommand\pGetSPrime{%
 \begin{code}
-getS' : ScriptContext -> State
-getS' ctx = record
+getS' : Datum -> ScriptContext -> State
+getS' dat ctx = record
           { datum = newDatum ctx
           ; value = newValue ctx
           ; tsig = sig ctx
@@ -1203,8 +1206,8 @@ getMintS ctx = record
 
 \newcommand\pGetPar{%
 \begin{code}
-getPar : TxOutRef -> TokenName -> MParams
-getPar oref tn = record
+getPar : Params -> TxOutRef -> TokenName -> MParams
+getPar par oref tn = record
                { uniqueId = oref
                ; threadTokName = tn }
 \end{code}
@@ -1224,6 +1227,7 @@ data Phase : Set where
 \begin{code}
 record Argument : Set where
   field
+    par  : Params
     adr  : Address
     oref : TxOutRef
     tn   : TokenName
@@ -1245,8 +1249,8 @@ record _≈_ {A : Set} (f : A -> Bool) (R : A -> Set) : Set where
 \newcommand\pClassifier{%
 \begin{code}
 classifier : Argument -> Phase
-classifier record { ctx = record { mint = +[1+ zero ] } } = Initial
-classifier record { ctx = record { mint = +_ zero } } = Running
+classifier record { ctx = record { mint = pos 1 } } = Initial
+classifier record { ctx = record { mint = pos zero } } = Running
 classifier _ = Final
 \end{code}
 }
@@ -1255,10 +1259,11 @@ classifier _ = Final
 \begin{code}
 totalF : Argument -> Bool
 totalF arg with classifier arg
-... | Initial = agdaPolicy tt (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
-... | Running = agdaValidator tt (arg .dat) (arg .red) (arg .ctx) 
-... | Final   = agdaValidator tt (arg .dat) (arg .red) (arg .ctx) &&
-                agdaPolicy tt (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
+... | Initial  =
+  agdaPolicy (arg .par) (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
+... | Running  = agdaValidator (arg .par) (arg .dat) (arg .red) (arg .ctx) 
+... | Final    = agdaValidator (arg .par) (arg .dat) (arg .red) (arg .ctx) &&
+  agdaPolicy (arg .par) (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
 \end{code}
 }
 
@@ -1271,29 +1276,34 @@ totalR arg with classifier arg
 
 \newcommand\pTotalRI{%
 \begin{code}
-... | Initial = getPar (arg .oref) (arg .tn) ⊢ getMintS (arg .ctx)
-                 × continuing (arg .ctx) ≡ true
-                 × getMintedAmount (arg .ctx) ≡ 1
-                 × checkTokenOutAddr (arg .adr)
-                   (ownAssetClass (arg .tn) (arg .ctx)) (arg .ctx) ≡ true
+... | Initial = getPar (arg .par) (arg .oref) (arg .tn) ⊢ getMintS (arg .ctx)
+                × continuing (arg .ctx) ≡ true
+                × getMintedAmount (arg .ctx) ≡ 1
+                × checkTokenOutAddr (arg .adr)
+                  (ownAssetClass (arg .tn) (arg .ctx)) (arg .ctx) ≡ true
+
 \end{code}
 }
 \newcommand\pTotalRR{%
 \begin{code}
-... | Running = getPar (arg .oref) (arg .tn)
-                ⊢ getS (arg .dat) (arg .ctx) ~[ (arg .red) ]~> getS' (arg .ctx)
-                 × continuing (arg .ctx) ≡ true
-                 × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true
-                 × checkTokenOut (arg .dat .fst) (arg .ctx) ≡ true               
+... | Running = getPar (arg .par) (arg .oref) (arg .tn)
+                ⊢ getS (arg .dat) (arg .ctx) ~[ (arg .red) ]~>
+                getS' (arg .dat) (arg .ctx)
+                × continuing (arg .ctx) ≡ true
+                × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true
+                × checkTokenOut (arg .dat .fst) (arg .ctx) ≡ true
+                
+            
 \end{code}
 }
 \newcommand\pTotalRF{%
 \begin{code}             
-... | Final   = getPar (arg .oref) (arg .tn)
-                ⊢ getS (arg .dat) (arg .ctx)  ~[ (arg .red) ]~| getS' (arg .ctx)
-                 × continuing (arg .ctx) ≡ false
-                 × getMintedAmount (arg .ctx) ≡ -1
-                 × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true
+... | Final = getPar (arg .par) (arg .oref) (arg .tn)
+              ⊢ getS (arg .dat) (arg .ctx)  ~[ (arg .red) ]~|
+              getS' (arg .dat) (arg .ctx)
+              × continuing (arg .ctx) ≡ false
+              × getMintedAmount (arg .ctx) ≡ -1
+              × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true  
 \end{code}
 }
 
@@ -1315,11 +1325,11 @@ totalR arg with classifier arg
 
 \newcommand\pMII{%
 \begin{code}
-mintingImpliesInitial : ∀ (adr : Address) (oref : TxOutRef) (tn : TokenName)
-  (top : ⊤) (ctx : ScriptContext)
+mintingImpliesInitial : ∀ (par : Params) (adr : Address) (oref : TxOutRef)
+  (tn : TokenName) (ctx : ScriptContext)
   -> getMintedAmount ctx ≡ 1
-  -> agdaPolicy tt adr oref tn top ctx ≡ true
-  -> (getPar oref tn ⊢ getMintS ctx
+  -> agdaPolicy par adr oref tn tt ctx ≡ true
+  -> (getPar par oref tn ⊢ getMintS ctx
      × continuing ctx ≡ true
      × getMintedAmount ctx ≡ 1
      × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
@@ -1328,7 +1338,7 @@ mintingImpliesInitial : ∀ (adr : Address) (oref : TxOutRef) (tn : TokenName)
 
 \newcommand\pMIIp{%
 \begin{code}
-mintingImpliesInitial adr oref tn top ctx@record { outputVal = outputVal ;
+mintingImpliesInitial par adr oref tn ctx@record { outputVal = outputVal ;
   outputDatum = (tok , map) ; continues = continues ; inputRef = inputRef ;
   mint = + 1 ; tokCurrSymbol = cs } refl pf
   rewrite ==mto≡ map [] (go ((cs , tn) == tok)
@@ -1347,11 +1357,11 @@ mintingImpliesInitial adr oref tn top ctx@record { outputVal = outputVal ;
 
 \newcommand\pVIR{%
 \begin{code}
-validatorImpliesRunning :
-  ∀ {par} (d : Datum) (i : Redeemer) (ctx : ScriptContext) 
+validatorImpliesRunning : ∀ {oref tn} (par : Params)
+  (d : Datum) (i : Redeemer) (ctx : ScriptContext) 
   -> getMintedAmount ctx ≡ 0
-  -> agdaValidator tt d i ctx ≡ true
-  -> (par ⊢ getS d ctx ~[ i ]~> getS' ctx
+  -> agdaValidator par d i ctx ≡ true
+  -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~> getS' d ctx
      × continuing ctx ≡ true
      × checkTokenIn (d .fst) ctx ≡ true
      × checkTokenOut (d .fst) ctx ≡ true)
@@ -1362,11 +1372,11 @@ validatorImpliesRunning :
 
 \newcommand\pBIF{%
 \begin{code}
-bothImplyFinal : ∀ {par} (d : Datum) (adr : Address) (oref : TxOutRef)
+bothImplyFinal : ∀ (par : Params) (d : Datum) (adr : Address) (oref : TxOutRef)
   (tn : TokenName) (i : Redeemer) (ctx : ScriptContext) 
   -> getMintedAmount ctx ≡ -1
-  -> (agdaValidator tt d i ctx && agdaPolicy tt adr oref tn tt ctx) ≡ true
-  -> (par ⊢ getS d ctx ~[ i ]~| getS' ctx
+  -> (agdaValidator par d i ctx && agdaPolicy par adr oref tn tt ctx) ≡ true
+  -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true )
@@ -1375,11 +1385,11 @@ bothImplyFinal : ∀ {par} (d : Datum) (adr : Address) (oref : TxOutRef)
 
 \newcommand\pBIFpo{%
 \begin{code}
-bothImplyFinal d adr oref tn (Open pkh)
+bothImplyFinal par d adr oref tn (Open pkh)
   ctx@record { continues = false } refl p2
   = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx)
     (go (checkTokenIn (d .fst) ctx) (get p2)))))
-bothImplyFinal d adr oref tn i@(Open pkh)
+bothImplyFinal par d adr oref tn i@(Open pkh)
   ctx@record { continues = true } refl p2
   = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
 \end{code}
@@ -1387,7 +1397,7 @@ bothImplyFinal d adr oref tn i@(Open pkh)
 
 \newcommand\pBIFps{%
 \begin{code}
-bothImplyFinal d adr oref tn Stop ctx refl p2
+bothImplyFinal par d adr oref tn Stop ctx refl p2
   = (TStop (==mto≡ (snd d) [] (go (not (continuing ctx))
     (go (checkTokenIn (d .fst) ctx) (get p2)))) ,
     (unNot (get (go (checkTokenIn (d .fst) ctx) (get p2)))) ,
@@ -1399,14 +1409,14 @@ bothImplyFinal d adr oref tn Stop ctx refl p2
 
 \newcommand\pBIFrest{%
 \begin{code}
-bothImplyFinal d adr oref tn (Close pkh) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
-bothImplyFinal d adr oref tn i@(Close pkh) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
-bothImplyFinal d adr oref tn (Withdraw pkh v) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
-bothImplyFinal d adr oref tn i@(Withdraw pkh v) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
-bothImplyFinal d adr oref tn (Deposit pkh v) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
-bothImplyFinal d adr oref tn i@(Deposit pkh v) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
-bothImplyFinal d adr oref tn (Transfer from to v) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
-bothImplyFinal d adr oref tn i@(Transfer from to v) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
+bothImplyFinal par d adr oref tn (Close pkh) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
+bothImplyFinal par d adr oref tn i@(Close pkh) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
+bothImplyFinal par d adr oref tn (Withdraw pkh v) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
+bothImplyFinal par d adr oref tn i@(Withdraw pkh v) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
+bothImplyFinal par d adr oref tn (Deposit pkh v) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
+bothImplyFinal par d adr oref tn i@(Deposit pkh v) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
+bothImplyFinal par d adr oref tn (Transfer from to v) ctx@record { continues = false } refl p2 = ⊥-elim (get⊥ (sym (go (checkTokenOut (d .fst) ctx) (go (checkTokenIn (d .fst) ctx) (get p2)))))
+bothImplyFinal par d adr oref tn i@(Transfer from to v) ctx@record { continues = true } refl p2 = ⊥-elim (get⊥ (sym (go (agdaValidator tt d i ctx) p2) ))
 \end{code}
 }
 
@@ -1430,54 +1440,54 @@ m=m ((tok , val) ∷ map) rewrite n=n tok | v=v val = m=m map
 
 \newcommand\pIIM{%
 \begin{code}
-initialImpliesMinting : ∀ (adr : Address) (oref : TxOutRef) (tn : TokenName)
-  (top : ⊤) (ctx : ScriptContext)
-  -> (getPar oref tn ⊢ getMintS ctx
+initialImpliesMinting : ∀ (par : Params) (adr : Address) (oref : TxOutRef)
+  (tn : TokenName) (ctx : ScriptContext)
+  -> (getPar par oref tn ⊢ getMintS ctx
      × continuing ctx ≡ true
      × getMintedAmount ctx ≡ 1
      × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
-  -> agdaPolicy tt adr oref tn top ctx ≡ true
+  -> agdaPolicy par adr oref tn tt ctx ≡ true
 \end{code}
 }
 
 \newcommand\pRIV{%
 \begin{code}
-runningImpliesValidator :
-  ∀ {par} (d : Datum) (i : Redeemer) (ctx : ScriptContext)
-  -> (par ⊢ getS d ctx ~[ i ]~> getS' ctx
+runningImpliesValidator : ∀ {oref tn} (par : Params)
+  (d : Datum) (i : Redeemer) (ctx : ScriptContext)
+  -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~> getS' d ctx
      × continuing ctx ≡ true
      × checkTokenIn (d .fst) ctx ≡ true
      × checkTokenOut (d .fst) ctx ≡ true)
-  -> agdaValidator tt d i ctx ≡ true
+  -> agdaValidator par d i ctx ≡ true
 \end{code}
 }
 
 
 \newcommand\pRIVp{%
 \begin{code}
-runningImpliesValidator (tok , map) (Open pkh)
+runningImpliesValidator par (tok , map) (Open pkh)
   record { inputVal = inputVal }
   ((TOpen refl refl p3 refl refl) , refl , p7 , p8)
   rewrite p3 | n=n pkh | m=m (insert pkh emptyValue map)
           | v=v inputVal | ac=ac tok | p7 | p8 = refl
-runningImpliesValidator (tok , map) (Close pkh)
+runningImpliesValidator par (tok , map) (Close pkh)
   record { inputVal = inputVal }
   ((TClose refl refl p3 refl refl) , refl , p7 , p8)
   rewrite p3 | n=n pkh | m=m (delete pkh map)
           | v=v inputVal | ac=ac tok | p7 | p8 = refl
-runningImpliesValidator (tok , map) (Deposit pkh val)
+runningImpliesValidator par (tok , map) (Deposit pkh val)
   record { inputVal = inputVal }
   ((TDeposit {v = v} refl refl p3 p4 refl refl) , refl , p8 , p9)
   rewrite p3 | n=n pkh | v=v (inputVal + val)
           | m=m (insert pkh (v + val) map)
           | p4 | ac=ac tok | p8 | p9 = refl
-runningImpliesValidator (tok , map) (Withdraw pkh val)
+runningImpliesValidator par (tok , map) (Withdraw pkh val)
   record { inputVal = inputVal }
   ((TWithdraw {v = v} refl refl p3 p4 p5 refl refl) , refl , p9 , p10)
   rewrite p3 | n=n pkh | v=v (inputVal - val)
           | m=m (insert pkh (v - val) map)
           | p4 | p5 | ac=ac tok | p9 | p10 = refl
-runningImpliesValidator (tok , map) (Transfer from to val)
+runningImpliesValidator par (tok , map) (Transfer from to val)
   record { inputVal = inputVal }
   ((TTransfer {vF = vF} {vT = vT} refl refl p3 p4 p5 p6 p7 refl refl) ,
   refl , p11 , p12)
@@ -1489,9 +1499,9 @@ runningImpliesValidator (tok , map) (Transfer from to val)
 
 \newcommand\pFIB{%
 \begin{code}
-finalImpliesBoth : ∀ {tn par i} (d : Datum) (adr : Address)
-  (oref : TxOutRef) (ctx : ScriptContext)   
-  -> (par ⊢ getS d ctx ~[ i ]~| getS' ctx
+finalImpliesBoth : ∀ {oref tn i} (par : Params) (d : Datum)
+  (adr : Address) (ctx : ScriptContext)   
+  -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
       × continuing ctx ≡ false
       × getMintedAmount ctx ≡ -1
       × checkTokenIn (d .fst) ctx ≡ true)
@@ -1528,7 +1538,7 @@ finalImpliesBoth d adr oref ctx ((TStop refl) , refl , refl , p4)
 
 
 -- Being in the initial model state implies we can mint a token
-initialImpliesMinting adr oref tn top record { inputVal = inputVal ; outputVal = outputVal ; outputDatum = (tok , l) ; signature = signature ; continues = continues ; inputRef = inputRef ; tokCurrSymbol = cs } ((TStart refl refl p4) , refl , refl , p7)
+initialImpliesMinting par adr oref tn record { inputVal = inputVal ; outputVal = outputVal ; outputDatum = (tok , l) ; signature = signature ; continues = continues ; inputRef = inputRef ; tokCurrSymbol = cs } ((TStart refl refl p4) , refl , refl , p7)
   rewrite sym p4 | v=v outputVal | n=n oref | ac=ac tok | p7  = refl 
 
 -- Getting to the terminal state implies that the validator returns true and a token can be burned
@@ -1537,19 +1547,19 @@ initialImpliesMinting adr oref tn top record { inputVal = inputVal ; outputVal =
 
 
 --Validator returning true implies we can perform a transition
-validatorImpliesRunning (tok , map) (Open pkh) ctx iv pf with lookup pkh map in eq
-validatorImpliesRunning (tok , map) (Open pkh) ctx iv pf | Just _ = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf)
-validatorImpliesRunning (tok , map) (Open pkh) ctx iv pf | Nothing with newDatum ctx in eq2
-validatorImpliesRunning (tok , map) (Open pkh) ctx iv pf | Nothing | tok' , map'
+validatorImpliesRunning par (tok , map) (Open pkh) ctx iv pf with lookup pkh map in eq
+validatorImpliesRunning par (tok , map) (Open pkh) ctx iv pf | Just _ = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf)
+validatorImpliesRunning par (tok , map) (Open pkh) ctx iv pf | Nothing with newDatum ctx in eq2
+validatorImpliesRunning par (tok , map) (Open pkh) ctx iv pf | Nothing | tok' , map'
      rewrite (==tto≡ tok' tok (get (get (go (sig ctx == pkh) ((go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))))
              | ==mto≡ map' (insert pkh emptyValue map) (go (tok' == tok) (get (go (sig ctx == pkh) 
              (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))) 
              = (TOpen refl ((==to≡ (sig ctx) pkh (get (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))) )
                eq eq2 (==vto≡ (newValue ctx) (oldValue ctx) (go ((tok' , map') == (tok , insert pkh emptyValue map)) (go (sig ctx == pkh) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))) , (get (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))) , (get pf) , (get (go (checkTokenIn tok ctx) pf)))  
-validatorImpliesRunning (tok , map) (Close pkh) ctx iv pf with lookup pkh map in eq
-validatorImpliesRunning (tok , map) (Close pkh) ctx iv pf | Nothing = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf) 
-validatorImpliesRunning (tok , map) (Close pkh) ctx iv pf | Just v with newDatum ctx in eq2
-validatorImpliesRunning (tok , map) (Close pkh) ctx iv pf | Just v | tok' , map' rewrite
+validatorImpliesRunning par (tok , map) (Close pkh) ctx iv pf with lookup pkh map in eq
+validatorImpliesRunning par (tok , map) (Close pkh) ctx iv pf | Nothing = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf) 
+validatorImpliesRunning par (tok , map) (Close pkh) ctx iv pf | Just v with newDatum ctx in eq2
+validatorImpliesRunning par (tok , map) (Close pkh) ctx iv pf | Just v | tok' , map' rewrite
             ==vto≡ v emptyValue (get (go (sig ctx == pkh)
             (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))
             | ==tto≡ tok' tok (get (get (go (v == emptyValue) (go (sig ctx == pkh) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))))
@@ -1558,10 +1568,10 @@ validatorImpliesRunning (tok , map) (Close pkh) ctx iv pf | Just v | tok' , map'
             = (TClose refl (==to≡ (sig ctx) pkh (get (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))
               eq eq2 (==vto≡ (newValue ctx) (oldValue ctx) (go ( (tok' , map') == (tok , delete pkh map)) (go (v == emptyValue)
               (go (sig ctx == pkh) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))) , (get (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))) , (get pf) , (get (go (checkTokenIn tok ctx) pf))) 
-validatorImpliesRunning (tok , map) (Withdraw pkh val) ctx iv pf with lookup pkh map in eq
-validatorImpliesRunning (tok , map) (Withdraw pkh val) ctx iv pf | Nothing = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf)
-validatorImpliesRunning (tok , map) (Withdraw pkh val) ctx iv pf | Just v with newDatum ctx in eq2
-validatorImpliesRunning (tok , map) (Withdraw pkh val) ctx iv pf | Just v | tok' , map'
+validatorImpliesRunning par (tok , map) (Withdraw pkh val) ctx iv pf with lookup pkh map in eq
+validatorImpliesRunning par (tok , map) (Withdraw pkh val) ctx iv pf | Nothing = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf)
+validatorImpliesRunning par (tok , map) (Withdraw pkh val) ctx iv pf | Just v with newDatum ctx in eq2
+validatorImpliesRunning par (tok , map) (Withdraw pkh val) ctx iv pf | Just v | tok' , map'
   rewrite (==tto≡ tok' tok (get (go (geq v val) (go (geq val emptyValue) (get (go (sig ctx == pkh)
              (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))))))
              | (==mto≡ map' (insert pkh (v - val) map)
@@ -1574,10 +1584,10 @@ validatorImpliesRunning (tok , map) (Withdraw pkh val) ctx iv pf | Just v | tok'
             ((==vto≡ (newValue ctx) ((oldValue ctx) - val) (go (checkWithdraw' tok (Just v) pkh val map (tok' , map'))
              ((go (sig ctx == pkh) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))) ) , (get (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))) , (get pf) , (get (go (checkTokenIn tok ctx) pf))) 
 
-validatorImpliesRunning (tok , map) (Deposit pkh val) ctx iv pf with lookup pkh map in eq
-validatorImpliesRunning (tok , map) (Deposit pkh val) ctx iv pf | Nothing = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf)
-validatorImpliesRunning (tok , map) (Deposit pkh val) ctx iv pf | Just v with newDatum ctx in eq2
-validatorImpliesRunning (tok , map) (Deposit pkh val) ctx iv pf | Just v | tok' , map'
+validatorImpliesRunning par (tok , map) (Deposit pkh val) ctx iv pf with lookup pkh map in eq
+validatorImpliesRunning par (tok , map) (Deposit pkh val) ctx iv pf | Nothing = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == pkh) pf)
+validatorImpliesRunning par (tok , map) (Deposit pkh val) ctx iv pf | Just v with newDatum ctx in eq2
+validatorImpliesRunning par (tok , map) (Deposit pkh val) ctx iv pf | Just v | tok' , map'
   rewrite (==tto≡ tok' tok (get (go (geq val emptyValue) (get (go (sig ctx == pkh) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))))
              | ==mto≡ map' (insert pkh (v + val) map)
              (go (tok' == tok) (go (geq val emptyValue)  (get (go (sig ctx == pkh)
@@ -1587,14 +1597,14 @@ validatorImpliesRunning (tok , map) (Deposit pkh val) ctx iv pf | Just v | tok' 
              eq2 (==vto≡ (newValue ctx) ((oldValue ctx) + val) (go (checkDeposit' tok (Just v) pkh val map (tok' , map'))
              ((go (sig ctx == pkh) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))) , (get (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))) , (get pf) , (get (go (checkTokenIn tok ctx) pf))) 
 
-validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf with lookup from map in eq1
-validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf | Nothing
+validatorImpliesRunning par (tok , map) (Transfer from to val) ctx iv pf with lookup from map in eq1
+validatorImpliesRunning par (tok , map) (Transfer from to val) ctx iv pf | Nothing
   = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == from) pf)
-validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf | Just vF with lookup to map in eq2
-validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf | Just vF | Nothing
+validatorImpliesRunning par (tok , map) (Transfer from to val) ctx iv pf | Just vF with lookup to map in eq2
+validatorImpliesRunning par (tok , map) (Transfer from to val) ctx iv pf | Just vF | Nothing
   = ⊥-elim (&&4false (checkTokenIn tok ctx) (checkTokenOut tok ctx) (continuing ctx) (sig ctx == from) pf)
-validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf | Just vF | Just vT with newDatum ctx in eq3
-validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf | Just vF | Just vT | tok' , map'
+validatorImpliesRunning par (tok , map) (Transfer from to val) ctx iv pf | Just vF | Just vT with newDatum ctx in eq3
+validatorImpliesRunning par (tok , map) (Transfer from to val) ctx iv pf | Just vF | Just vT | tok' , map'
   rewrite (==tto≡ tok' tok (get (go (from /= to) (go (geq vF val) (go (geq val emptyValue) (get (go (sig ctx == from)
   (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))))))
   | ==mto≡ map' (insert from (vF - val) (insert to (vT + val) map))
@@ -1607,7 +1617,7 @@ validatorImpliesRunning (tok , map) (Transfer from to val) ctx iv pf | Just vF |
     (/=to≢ from to (get (go (geq vF val) (go (geq val emptyValue) (get (go (sig ctx == from)
     (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))))))))) eq3  
     (==vto≡ (newValue ctx) (oldValue ctx) (go (checkTransfer' tok (Just vF) (Just vT) from to val map (tok' , map')) (go (sig ctx == from) (go (continuing ctx) (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf)))))) , (get (go (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))) , (get pf) , (get (go (checkTokenIn tok ctx) pf))) 
-validatorImpliesRunning (tok , map) Stop ctx refl pf = ⊥-elim (get⊥ (sym (go (checkTokenIn tok ctx) pf)))
+validatorImpliesRunning par (tok , map) Stop ctx refl pf = ⊥-elim (get⊥ (sym (go (checkTokenIn tok ctx) pf)))
 
 
 -- Minting the token implies we are in the initial state of our model
@@ -1629,38 +1639,39 @@ validatorImpliesRunning (tok , map) Stop ctx refl pf = ⊥-elim (get⊥ (sym (go
 \newcommand\pTEQto{%
 \begin{code}
 totalEquiv = record
-  { to = λ { { arg@record { dat = dat ; red = red ; ctx =
-               ctx@record { mint = (+_ zero) } } } pf
-               → validatorImpliesRunning dat red ctx refl pf ;
-             { arg@record { adr = adr ; oref = oref ; tn = tn ;
-               ctx = ctx@record { mint = +[1+ zero ] } } } pf
-               → mintingImpliesInitial adr oref tn tt ctx refl pf ;
-             { arg@record { dat = dat ; red = red ; ctx =
-               ctx@record { mint = +[1+ N.suc n ] } } } pf
-               → ⊥-elim (&&false (agdaValidator tt dat red ctx) pf) ;
-             { arg@record { dat = dat ; adr = adr; oref = oref; red = red ;
-               tn = tn ; ctx = ctx@record { mint = (negsuc zero) } } } pf
-               → bothImplyFinal dat adr oref tn red ctx refl pf ;
-             { arg@record { dat = dat ; red = red ; ctx =
-               ctx@record { mint = (negsuc (N.suc n)) } } } pf
-               → ⊥-elim (&&false (agdaValidator tt dat red ctx) pf) }
+  { to = λ { { arg@record { par = par ; dat = dat ; red = red ; ctx =
+               ctx@record { mint = pos zero } } } pf
+               → validatorImpliesRunning par dat red ctx refl pf ;
+             { arg@record { par = par ; adr = adr ; oref = oref ; tn = tn ;
+               ctx = ctx@record { mint = pos 1 } } } pf
+               → mintingImpliesInitial par adr oref tn ctx refl pf ;
+             { arg@record { par = par ; dat = dat ; red = red ; ctx =
+               ctx@record { mint = pos (suc (suc n)) } } } pf
+               → ⊥-elim (&&false (agdaValidator par dat red ctx) pf) ;
+             { arg@record { par = par ; dat = dat ; adr = adr;
+               oref = oref; red = red ; tn = tn ; ctx =
+               ctx@record { mint = (negsuc zero) } } } pf
+               → bothImplyFinal par dat adr oref tn red ctx refl pf ;
+             { arg@record { par = par ; dat = dat ; red = red ; ctx =
+               ctx@record { mint = (negsuc (suc n)) } } } pf
+               → ⊥-elim (&&false (agdaValidator par dat red ctx) pf) }
 \end{code}
 }
 
 \newcommand\pTEQfrom{%
 \begin{code}
-  ; from = λ { { arg@record { dat = dat ; red = red ; ctx =
-                 ctx@record { mint = (+_ zero) } } } pf
-                 → runningImpliesValidator dat red ctx pf ;
-               { arg@record { adr = adr ; oref = oref ; tn = tn ; ctx =
-                 ctx@record { mint = +[1+ zero ] } } } pf
-                 → initialImpliesMinting adr oref tn tt ctx pf ;
-               { arg@record { ctx = ctx@record { mint = +[1+ N.suc n ] } } }
+  ; from = λ { { arg@record { par = par ; dat = dat ; red = red ; ctx =
+                 ctx@record { mint = pos zero } } } pf
+                 → runningImpliesValidator par dat red ctx pf ;
+               { arg@record { par = par ; adr = adr ; oref = oref ;
+                 tn = tn ; ctx = ctx@record { mint = pos 1 } } } pf
+                 → initialImpliesMinting par adr oref tn ctx pf ;
+               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) }}}
                  (p1 , p2 , () , p4) ;
-               { arg@record { adr = adr ; oref = oref ; dat = dat ;
+               { arg@record { par = par ; adr = adr ; oref = oref ; dat = dat ;
                  ctx = ctx@record { mint = (negsuc zero) } } } pf
-                 → finalImpliesBoth {0} dat adr oref ctx pf ;
-               { arg@record { ctx = ctx@record { mint = (negsuc (N.suc n)) } } }
+                 → finalImpliesBoth par dat adr ctx pf ;
+               { arg@record { ctx = ctx@record { mint = (negsuc (suc n)) }}}
                  (p1 , p2 , () , p4) } }
 \end{code}
 }

@@ -97,7 +97,7 @@
 \>[25]\AgdaSymbol{:}\AgdaSpace{}%
 \AgdaDatatype{Bool}\<%
 \\
-\>[0]\AgdaComment{--A\ boolean\ representing\ whether\ the\ smart\ contract\ has\ self-propagated\ \ \ \ \ \ \ \ }\<%
+\>[0]\AgdaComment{--A\ boolean\ representing\ whether\ the\ smart\ contract\ has\ self-perpetuated\ \ \ \ \ \ \ }\<%
 \\
 \>[0][@{}l@{\AgdaIndent{0}}]%
 \>[8]\AgdaField{inputRef}%
@@ -1451,9 +1451,11 @@
 \>[0]\AgdaFunction{checkValue}\AgdaSpace{}%
 \AgdaBound{addr}\AgdaSpace{}%
 \AgdaBound{tn}\AgdaSpace{}%
-\AgdaBound{ctx}\AgdaSpace{}%
-\AgdaSymbol{=}%
-\>[870I]\AgdaFunction{checkTokenOutAddr}\AgdaSpace{}%
+\AgdaBound{ctx}\<%
+\\
+\>[0][@{}l@{\AgdaIndent{0}}]%
+\>[2]\AgdaSymbol{=}%
+\>[869I]\AgdaFunction{checkTokenOutAddr}\AgdaSpace{}%
 \AgdaBound{addr}\AgdaSpace{}%
 \AgdaSymbol{(}\AgdaFunction{ownAssetClass}\AgdaSpace{}%
 \AgdaBound{tn}\AgdaSpace{}%
@@ -1461,8 +1463,8 @@
 \AgdaBound{ctx}\AgdaSpace{}%
 \AgdaOperator{\AgdaFunction{\&\&}}\<%
 \\
-\>[.][@{}l@{}]\<[870I]%
-\>[25]\AgdaFunction{newValueAddr}\AgdaSpace{}%
+\>[.][@{}l@{}]\<[869I]%
+\>[4]\AgdaFunction{newValueAddr}\AgdaSpace{}%
 \AgdaBound{addr}\AgdaSpace{}%
 \AgdaBound{ctx}\AgdaSpace{}%
 \AgdaOperator{\AgdaField{==}}\AgdaSpace{}%
@@ -1470,7 +1472,7 @@
 \AgdaOperator{\AgdaField{+}}\<%
 \\
 %
-\>[25]\AgdaFunction{assetClassValue}\AgdaSpace{}%
+\>[4]\AgdaFunction{assetClassValue}\AgdaSpace{}%
 \AgdaSymbol{(}\AgdaFunction{ownAssetClass}\AgdaSpace{}%
 \AgdaBound{tn}\AgdaSpace{}%
 \AgdaBound{ctx}\AgdaSymbol{)}\AgdaSpace{}%
@@ -1514,7 +1516,7 @@
 \AgdaOperator{\AgdaField{==}}\AgdaSpace{}%
 \AgdaNumber{1}%
 \>[20]\AgdaOperator{\AgdaFunction{then}}%
-\>[908I]\AgdaFunction{continuingAddr}\AgdaSpace{}%
+\>[907I]\AgdaFunction{continuingAddr}\AgdaSpace{}%
 \AgdaBound{addr}\AgdaSpace{}%
 \AgdaBound{ctx}\AgdaSpace{}%
 \AgdaOperator{\AgdaFunction{\&\&}}\AgdaSpace{}%
@@ -1523,7 +1525,7 @@
 \AgdaBound{ctx}\AgdaSpace{}%
 \AgdaOperator{\AgdaFunction{\&\&}}\<%
 \\
-\>[.][@{}l@{}]\<[908I]%
+\>[.][@{}l@{}]\<[907I]%
 \>[25]\AgdaFunction{checkDatum}\AgdaSpace{}%
 \AgdaBound{addr}\AgdaSpace{}%
 \AgdaBound{tn}\AgdaSpace{}%
@@ -1536,7 +1538,7 @@
 \\
 %
 \>[2]\AgdaOperator{\AgdaFunction{else}}%
-\>[924I]\AgdaOperator{\AgdaFunction{if}}\AgdaSpace{}%
+\>[923I]\AgdaOperator{\AgdaFunction{if}}\AgdaSpace{}%
 \AgdaFunction{amt}\AgdaSpace{}%
 \AgdaOperator{\AgdaField{==}}\AgdaSpace{}%
 \AgdaNumber{-1}\AgdaSpace{}%
@@ -1546,7 +1548,7 @@
 \AgdaBound{addr}\AgdaSpace{}%
 \AgdaBound{ctx}\AgdaSymbol{)}\<%
 \\
-\>[.][@{}l@{}]\<[924I]%
+\>[.][@{}l@{}]\<[923I]%
 \>[7]\AgdaOperator{\AgdaFunction{else}}\AgdaSpace{}%
 \AgdaInductiveConstructor{False}\<%
 \\

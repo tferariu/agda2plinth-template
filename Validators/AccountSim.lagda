@@ -31,7 +31,7 @@ record ScriptContext : Set where
         signature        : PubKeyHash
 --The signatory for the current transaction        
         continues        : Bool
---A boolean representing whether the smart contract has self-propagated        
+--A boolean representing whether the smart contract has self-perpetuated       
         inputRef         : TxOutRef
 --The reference of an input consumed in this transaction        
         mint             : Integer
@@ -360,9 +360,10 @@ checkDatum addr tn ctx = case (newDatumAddr addr ctx) of λ where
 \newcommand\accCheckValue{%
 \begin{code}
 checkValue : Address -> TokenName -> ScriptContext -> Bool
-checkValue addr tn ctx = checkTokenOutAddr addr (ownAssetClass tn ctx) ctx &&
-                         newValueAddr addr ctx == minValue +
-                         assetClassValue (ownAssetClass tn ctx) 1
+checkValue addr tn ctx
+  = checkTokenOutAddr addr (ownAssetClass tn ctx) ctx &&
+    newValueAddr addr ctx == minValue +
+    assetClassValue (ownAssetClass tn ctx) 1
 \end{code}
 }
 
