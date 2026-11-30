@@ -164,7 +164,6 @@ postulate
     
   geqTrans : ∀ (a b c : Value) -> geq a b ≡ true
     -> geq b c ≡ true -> geq a c ≡ true
-  notGeqToLt : ∀ (a b : Value) -> geq a b ≡ false -> lt a b ≡ true
 \end{code}
 }
 

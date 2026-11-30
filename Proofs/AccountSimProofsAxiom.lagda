@@ -1373,8 +1373,8 @@ validatorImpliesRunning : ∀ {oref tn} (par : Params)
 
 \newcommand\pBIF{%
 \begin{code}
-bothImplyFinal : ∀ (par : Params) (d : Datum) (adr : Address) (oref : TxOutRef)
-  (tn : TokenName) (i : Redeemer) (ctx : ScriptContext) 
+bothImplyFinal : ∀ (par : Params) (d : Datum) (adr : Address)
+  (oref : TxOutRef) (tn : TokenName) (i : Redeemer) (ctx : ScriptContext) 
   -> getMintedAmount ctx ≡ -1
   -> (agdaValidator par d i ctx && agdaPolicy par adr oref tn tt ctx) ≡ true
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
