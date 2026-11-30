@@ -32,13 +32,13 @@ notTooLate par d ctx
 
 agdaValidator ::
               Params -> Datum -> Redeemer -> ScriptContext -> Bool
-agdaValidator param (tok, lab) red ctx
+agdaValidator par (tok, lab) red ctx
   = checkTokenIn tok ctx &&
       case (lab, red) of
           (Holding, Propose v pkh d) -> newValue ctx == oldValue ctx &&
                                           geq (oldValue ctx) (v + minValue) &&
                                             geq v minValue &&
-                                              notTooLate param d ctx &&
+                                              notTooLate par d ctx &&
                                                 continuing ctx &&
                                                   checkTokenOut tok ctx &&
                                                     case newDatum ctx of
@@ -63,7 +63,7 @@ agdaValidator param (tok, lab) red ctx
           (Collecting v pkh d sigs, Add sig) -> newValue ctx == oldValue ctx
                                                   &&
                                                   checkSigned sig ctx &&
-                                                    elem sig (authSigs param) &&
+                                                    elem sig (authSigs par) &&
                                                       continuing ctx &&
                                                         checkTokenOut tok ctx &&
                                                           case newDatum ctx of
@@ -88,16 +88,6 @@ agdaValidator param (tok, lab) red ctx
                                                                                                        tok
                                                                                                          ==
                                                                                                          tok'
-          (Collecting v pkh d sigs, Pay) -> lengthNat sigs >= minSigs param
-                                              &&
-                                              continuing ctx &&
-                                                checkTokenOut tok ctx &&
-                                                  case newDatum ctx of
-                                                      (tok', Holding) -> checkPayment pkh v ctx &&
-                                                                           newValue ctx + v ==
-                                                                             oldValue ctx
-                                                                             && tok == tok'
-                                                      (tok', Collecting v' pkh' d' sigs') -> False
           (Collecting v pkh d sigs, Cancel) -> newValue ctx == oldValue ctx
                                                  &&
                                                  continuing ctx &&
@@ -107,6 +97,15 @@ agdaValidator param (tok, lab) red ctx
                                                                               tok == tok'
                                                          (tok',
                                                           Collecting v' pkh' d' sigs') -> False
+          (Collecting v pkh d sigs, Pay) -> lengthNat sigs >= minSigs par &&
+                                              continuing ctx &&
+                                                checkTokenOut tok ctx &&
+                                                  case newDatum ctx of
+                                                      (tok', Holding) -> checkPayment pkh v ctx &&
+                                                                           newValue ctx + v ==
+                                                                             oldValue ctx
+                                                                             && tok == tok'
+                                                      (tok', Collecting v' pkh' d' sigs') -> False
           (Holding, Stop) -> lovelaces x2MinValue > lovelaces (oldValue ctx)
                                && not (continuing ctx) && checkTokenBurned tok ctx
           _ -> False

@@ -1,4 +1,4 @@
-\begin{code}
+\begin{code}[hide]
 open import Haskell.Prelude
 open import Lib
 open import Value
@@ -6,6 +6,7 @@ open import Value
 module Validators.DEx where
 
 -- Defining the types of our Plinth Datum, referred to as Label in Agda
+
 record Label : Set where
   no-eta-equality
   pattern
@@ -14,16 +15,15 @@ record Label : Set where
     owner  : PubKeyHash
 open Label public
 
+
 eqLabel : Label -> Label -> Bool
 eqLabel b c = (ratio b == ratio c) &&
               (owner b == owner c)
-
 instance
   iEqLabel : Eq Label
   iEqLabel ._==_ = eqLabel
 
 Datum = (AssetClass × Label)
-
 
 {-# COMPILE AGDA2HS eqLabel #-}
 {-# COMPILE AGDA2HS iEqLabel #-}
@@ -42,7 +42,7 @@ record ScriptContext : Set where
         inputRef      : TxOutRef
         mint          : Integer
         tokCurrSymbol : CurrencySymbol
-        validInterval : Interval
+        validInterval : POSIXTimeRange
 
 -- Functions equivalent to Plinth ScriptContext functions or provided by our template
 --https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Data-Contexts.html#t:ScriptContext
@@ -106,10 +106,11 @@ checkTokenOutAddr adr = checkTokenOut
 checkPayment : PubKeyHash -> Value -> ScriptContext -> Bool
 checkPayment pkh v ctx = getPayment pkh ctx == v
 
-validRange : ScriptContext -> Interval
+validRange : ScriptContext -> POSIXTimeRange
 validRange ctx = ScriptContext.validInterval ctx
 
--- The type of the Plinth Redeemer, referred to as Input in Agda
+-- The type of the Plinth Redeemer
+
 data Redeemer : Set where
   Update   : Value -> Rational -> Redeemer
   Exchange : Integer -> PubKeyHash -> Redeemer
@@ -118,6 +119,7 @@ data Redeemer : Set where
 {-# COMPILE AGDA2HS Redeemer #-}
 
 -- The type of the smart contract parameters
+
 record Params : Set where
     no-eta-equality
     pattern
@@ -129,11 +131,13 @@ open Params public
 {-# COMPILE AGDA2HS Params #-}
 
 -- Helper functions of the validator
+
+
 checkRational : Rational -> Bool
 checkRational r = (numerator r > 0) && (denominator r > 0)
 
 ratioCompare : Integer -> Integer -> Rational -> Bool
-ratioCompare a b r = a * (numerator r) <= b * (denominator r)
+ratioCompare amt pay r = amt * (numerator r) <= pay * (denominator r)
 
 checkPaymentRatio : PubKeyHash -> Integer -> AssetClass
   -> Rational -> ScriptContext -> Bool
@@ -146,6 +150,7 @@ checkPaymentRatio pkh amt ac r ctx =
 {-# COMPILE AGDA2HS checkPaymentRatio #-}
 
 -- The Validator
+
 agdaValidator : Params -> Datum -> Redeemer -> ScriptContext -> Bool
 agdaValidator par (tok , lab) red ctx = checkTokenIn tok ctx &&
   (case red of λ where
@@ -161,9 +166,9 @@ agdaValidator par (tok , lab) red ctx = checkTokenIn tok ctx &&
       not (continuing ctx) && checkTokenBurned tok ctx &&
       checkSigned (owner lab) ctx )
 
-{-# COMPILE AGDA2HS agdaValidator #-}
 
 -- Helper functions of the Minting Policy Script
+
 checkDatum : Address -> TokenName -> ScriptContext -> Bool
 checkDatum addr tn ctx = case (newDatumAddr addr ctx) of λ where
   (tok , l) -> ownAssetClass tn ctx == tok && checkRational (ratio l)
@@ -171,25 +176,24 @@ checkDatum addr tn ctx = case (newDatumAddr addr ctx) of λ where
 checkValue : Address -> TokenName -> ScriptContext -> Bool
 checkValue addr tn ctx = checkTokenOutAddr addr (ownAssetClass tn ctx) ctx
 
-{-# COMPILE AGDA2HS checkDatum #-}
-{-# COMPILE AGDA2HS checkValue #-}
-
 -- The Thread Token Minting Policy
-agdaPolicy : Params -> Address -> TxOutRef -> TokenName -> ⊤ -> ScriptContext -> Bool
+
+agdaPolicy : Params -> Address -> TxOutRef -> TokenName ->
+  ⊤ -> ScriptContext -> Bool
 agdaPolicy par addr oref tn _ ctx =
   if      amt == 1  then continuingAddr addr ctx &&
                          consumes oref ctx &&
                          checkDatum addr tn ctx &&
-                         checkValue addr tn ctx
+                         checkValue addr tn ctx 
   else if amt == -1 then not (continuingAddr addr ctx)
        else False
   where
     amt = getMintedAmount ctx
 
+
+{-# COMPILE AGDA2HS agdaValidator #-}
+
+{-# COMPILE AGDA2HS checkDatum #-}
+{-# COMPILE AGDA2HS checkValue #-}
 {-# COMPILE AGDA2HS agdaPolicy #-}
 
-
-
-
-
-\end{code}

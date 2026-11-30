@@ -1,4 +1,4 @@
-\begin{code}
+\begin{code}[hide]
 open import Validators.MultiSig
 open import Lib
 open import Value
@@ -37,7 +37,9 @@ module Proofs.MultiSigProofs where
 
 -- Model and proofs for the Multi-Signature contract
 
+
 -- Extra definitions necessary for the model
+
 _∈_ : ∀ {A : Set} (x : A) (xs : List A) → Set
 x ∈ xs = Any (x ≡_) xs
 
@@ -51,18 +53,21 @@ data Unique {a : Set} : List a → Set where
 
 
 -- The States of the State Transition System
+
 record State : Set where
   field
     datum       : Datum
     value       : Value  
     outVal      : Value
-    interval    : Interval
+    interval    : POSIXTimeRange
     tsig        : PubKeyHash
     spends      : TxOutRef
     threadTokCS : CurrencySymbol
 open State
+
   
 -- Model paramets consisting of the combined parameters of the validator and minting policy
+
 record MParams : Set where
     field
         uniqueId         : TxOutRef
@@ -72,11 +77,12 @@ record MParams : Set where
         maxWait          : Integer
 open MParams public
 
+
 -- Transition Rules of the State Transition System
 
 --The Initial Transition
-data _⊢_ : MParams -> State -> Set where
 
+data _⊢_ : MParams -> State -> Set where
   TStart : ∀ {par s}
     -> datum s ≡ ((threadTokCS s , threadTokName par) , Holding )
     -> geq (value s) x2MinValue ≡ true
@@ -88,8 +94,8 @@ data _⊢_ : MParams -> State -> Set where
     -> par ⊢ s
 
 --The Running Transitions
-data _⊢_~[_]~>_ : MParams -> State -> Redeemer -> State -> Set where
- 
+
+data _⊢_~[_]~>_ : MParams -> State -> Redeemer -> State -> Set where 
   TPropose : ∀ {v pkh d tok s s' par} 
     -> geq (value s) (v + minValue) ≡ true
     -> geq v minValue ≡ true
@@ -126,9 +132,10 @@ data _⊢_~[_]~>_ : MParams -> State -> Redeemer -> State -> Set where
     -------------------
     -> par ⊢ s ~[ Cancel ]~> s'
 
---The Final Transition
-data _⊢_~[_]~|_ : MParams -> State -> Redeemer -> State -> Set where
 
+--The Final Transition
+
+data _⊢_~[_]~|_ : MParams -> State -> Redeemer -> State -> Set where
   TStop : ∀ {par s s' tok}
     -> datum s ≡ ( tok , Holding )
     -> (lovelaces x2MinValue > lovelaces (value s)) ≡ true
@@ -137,13 +144,12 @@ data _⊢_~[_]~|_ : MParams -> State -> Redeemer -> State -> Set where
 
 
 --Valid State
-data valid : State -> Set where
 
+data valid : State -> Set where
   Hol : ∀ {s tok}
     -> datum s ≡ (tok , Holding) 
     ----------------
     -> valid s
-
   Col : ∀ {s v pkh d sigs tok}
     -> datum s ≡ ( tok , Collecting v pkh d sigs )
     -> geq (value s) (v + minValue) ≡ true
@@ -151,6 +157,7 @@ data valid : State -> Set where
     -> Unique sigs
     --------------------------------
     -> valid s
+
 
 --Multi-Step Transition
 data _⊢_~[_]~*_ : MParams -> State -> List Redeemer -> State -> Set where
@@ -174,13 +181,11 @@ data _⊢_~[_]~|*_ : MParams -> State -> List Redeemer -> State -> Set where
     -> par ⊢ s ~[ (is ++ [ i ]) ]~|* s''
 
 --Valid Parameters
+
 validP : MParams -> Set 
 validP par = Unique (authSigs par) × length (authSigs par) N.≥ minSigs par ×
   (ltInteger (pos 0) (maxWait par) ≡ true)
 
-invariant = valid
-
---State Validity sub-lemmas
 
 --State Validity sub-lemmas
 reduce∈ : ∀ {A : Set} {x y : A} {xs} -> y ∈ (x ∷ xs) -> y ≢ x -> y ∈ xs
@@ -205,43 +210,51 @@ insertPreservesUniqueness {sig} {(x ∷ xs)} (p :: ps) with sig == x in eq
 ...| false = (λ z → p (insertPreserves∈ z eq)) :: (insertPreservesUniqueness ps)
 ...| true = p :: ps
 
-noDupsLemma : ∀ {x : PubKeyHash} {ys : List PubKeyHash} -> not (elem x ys) ≡ true -> x ∉ ys
-noDupsLemma {x} {[]} p = λ ()
-noDupsLemma {x} {y ∷ ys} p with x == y in eq
+
+noDupsLem : ∀ {x : PubKeyHash} {ys : List PubKeyHash} ->
+  not (elem x ys) ≡ true -> x ∉ ys
+noDupsLem {x} {[]} p = λ ()
+noDupsLem {x} {y ∷ ys} p with x == y in eq
 ...| True = ⊥-elim (get⊥ (sym p))
-...| False = λ { (here refl) → ⊥-elim (n≠n x eq) ; (there z) → noDupsLemma p z}
+...| False = λ { (here refl) → ⊥-elim (n≠n x eq) ; (there z) → noDupsLem p z}
 
 noDups->Unique : ∀ (l : List PubKeyHash) -> noDups l ≡ true -> Unique l
 noDups->Unique [] p = root
 noDups->Unique (x ∷ []) p = (λ ()) :: root
-noDups->Unique (x ∷ y ∷ l) p = (noDupsLemma (get p)) :: noDups->Unique (y ∷ l) (go (not (elem x (y ∷ l))) p)
+noDups->Unique (x ∷ y ∷ l) p = (noDupsLem (get p)) :: noDups->Unique (y ∷ l) (go (not (elem x (y ∷ l))) p)
 
 --State Validity Invariants
+
 validStateInitial : ∀ {s par}
   -> par ⊢ s
   -> valid s
-validStateInitial (TStart p1 p' p2 p3 p4 p5) = Hol p1
+validStateInitial (TStart p1 p2 p3 p4 p5 p6) = Hol p1
 
 validParamsInitial : ∀ {s par}
   -> par ⊢ s
   -> validP par
-validParamsInitial {par = par} (TStart p1 p' p2 p3 p4 p5)
-  = noDups->Unique (authSigs par) p3 ,
-    lengthNatToLength (minSigs par) (par .authSigs) p4 , p5
+validParamsInitial {par = par} (TStart p1 p2 p3 p4 p5 p6)
+  = noDups->Unique (authSigs par) p4 ,
+    lengthNatToLength (minSigs par) (par .authSigs) p5 , p6
 
 validStateTransition : ∀ {s s' : State} {i par}
   -> valid s
   -> par ⊢ s ~[ i ]~> s'
   -> valid s'
 validStateTransition iv (TPropose p1 p2 p3 p4 refl p6) = Col p4 p1 p2 root
-validStateTransition {s} (Hol refl) (TAdd p1 p2 () p4 p5)
+validStateTransition (Hol refl) (TAdd p1 p2 () p4 p5)
 validStateTransition (Col refl pf2 pf3 pf4) (TAdd p1 refl refl refl refl)
   = Col refl pf2 pf3 (insertPreservesUniqueness pf4)
 validStateTransition iv (TPay p1 p2 p3 p4 p5) = Hol p3 
 validStateTransition iv (TCancel p1 p2 p3 p4) = Hol p3
 
+--State Invariant
 
---Prop1 sub-lemmas and helper functions
+invariant = valid
+
+
+--prop an propG sub-lemmas and helper functions
+
 makeIs : List PubKeyHash -> List Redeemer
 makeIs [] = []
 makeIs (x ∷ pkhs) = Add x ∷ makeIs pkhs
@@ -250,54 +263,36 @@ insertList : List PubKeyHash -> List PubKeyHash -> List PubKeyHash
 insertList [] sigs = sigs
 insertList (x ∷ asigs) sigs = insertList asigs (insert x sigs)
 
-appendLemma : ∀ (x : PubKeyHash) (a b : List PubKeyHash)
+finalSig : List PubKeyHash -> PubKeyHash -> PubKeyHash
+finalSig [] pkh = pkh
+finalSig (pkh' ∷ pkhs) pkh = finalSig pkhs pkh'
+
+appendLem : ∀ (x : PubKeyHash) (a b : List PubKeyHash)
   -> a ++ x ∷ b ≡ (a ++ x ∷ []) ++ b
-appendLemma x [] b = refl
-appendLemma x (a ∷ as) b = cong (λ y → a ∷ y) (appendLemma x as b) 
 
-∈lemma : ∀ (xs ys : List PubKeyHash) (z : PubKeyHash) -> z ∈ (xs ++ z ∷ ys)
-∈lemma [] ys z = here refl
-∈lemma (x ∷ xs) ys z = there (∈lemma xs ys z)
+∈Lem : ∀ (xs ys : List PubKeyHash) (z : PubKeyHash) -> z ∈ (xs ++ z ∷ ys)
 
-finalSig : ∀ (s : State) -> (ls : List Redeemer) -> PubKeyHash
-finalSig s [] = tsig s
-finalSig s (Propose x x₁ x₂ ∷ [])  = tsig s
-finalSig s (Add sig ∷ []) = sig
-finalSig s (Pay ∷ []) = tsig s
-finalSig s (Cancel ∷ []) = tsig s
-finalSig s (i ∷ ls) = finalSig s ls
-
-finalSigLemma : ∀ (s s' : State) (x : PubKeyHash) (xs : List PubKeyHash)
-  -> tsig s' ≡ x -> finalSig s (makeIs (x ∷ xs)) ≡ finalSig s' (makeIs xs)
-finalSigLemma s1 s2 x [] pf = sym pf
-finalSigLemma s1 s2 x (y ∷ []) pf = refl
-finalSigLemma s1 s2 x (y ∷ z ∷ xs) pf = finalSigLemma s1 s2 x (z ∷ xs) pf
-
---Generalized Prop1 (Can add signatures 1 by 1)
-prop : ∀ {v pkh d sigs tok} (s s' : State) (par : MParams)
+propG : ∀ {v pkh d sigs tok} (s s' : State) (par : MParams)
   (asigs asigs' asigs'' : List PubKeyHash)
-         -> asigs ≡ (authSigs par)
-         -> asigs ≡ (asigs' ++ asigs'')
-         -> datum s ≡ (tok , Collecting v pkh d sigs)
-         -> datum s' ≡ (tok , Collecting v pkh d (insertList asigs'' sigs))
-         -> outVal s ≡ outVal s' 
-         -> interval s ≡ interval s'
-         -> value s ≡ value s'
-         -> spends s ≡ spends s'
-         -> threadTokCS s ≡ threadTokCS s'
-         -> tsig s' ≡ finalSig s (makeIs asigs'')
-         -> par ⊢ s ~[ makeIs asigs'' ]~* s'
-
-prop {v} {pkh} {d} {sigs} {tok} s1 s2 par .(asigs1 ++ []) asigs1 []
+  -> asigs ≡ (authSigs par)
+  -> asigs ≡ (asigs' ++ asigs'')
+  -> datum s ≡ (tok , Collecting v pkh d sigs)
+  -> datum s' ≡ (tok , Collecting v pkh d (insertList asigs'' sigs))
+  -> outVal s ≡ outVal s' 
+  -> interval s ≡ interval s'
+  -> value s ≡ value s'
+  -> spends s ≡ spends s'
+  -> threadTokCS s ≡ threadTokCS s'
+  -> tsig s' ≡ finalSig asigs'' (tsig s)
+  -> par ⊢ s ~[ makeIs asigs'' ]~* s'
+propG {v} {pkh} {d} {sigs} {tok} s1 s2 par .(asigs1 ++ []) asigs1 []
   refl refl refl refl refl refl refl refl refl refl = nil
-
-prop {v} {pkh} {d} {sigs} {tok} s1 s2 par
+propG {v} {pkh} {d} {sigs} {tok} s1 s2 par
   .(asigs1 ++ x ∷ asigs2) asigs1 (x ∷ asigs2)
   refl refl refl refl refl refl refl refl refl refl
-  = cons (TAdd (∈lemma asigs1 asigs2 x) refl refl refl refl)
-    (prop s' s2 par (asigs1 ++ x ∷ asigs2) (asigs1 ++ [ x ]) asigs2 refl
-    (appendLemma x asigs1 asigs2) refl refl refl refl refl refl refl
-    (finalSigLemma s1 s' x asigs2 refl))
+  = cons (TAdd (∈Lem asigs1 asigs2 x) refl refl refl refl)
+    (propG s' s2 par (asigs1 ++ x ∷ asigs2) (asigs1 ++ [ x ]) asigs2 refl
+    (appendLem x asigs1 asigs2) refl refl refl refl refl refl refl refl)
     where
       s' = record
             { datum = tok , Collecting v pkh d (insert x sigs)
@@ -309,25 +304,30 @@ prop {v} {pkh} {d} {sigs} {tok} s1 s2 par
             ; threadTokCS = s1 .threadTokCS
             }
 
+prop : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
+  -> datum s ≡ (tok , Collecting v pkh d sigs)
+  -> datum s' ≡ (tok , Collecting v pkh d (insertList (authSigs par) sigs))
+  -> outVal s ≡ outVal s'
+  -> interval s ≡ interval s'
+  -> value s ≡ value s'
+  -> spends s ≡ spends s'
+  -> threadTokCS s ≡ threadTokCS s'
+  -> tsig s' ≡ finalSig (authSigs par) (tsig s)
+  -> par ⊢ s ~[ (makeIs (authSigs par)) ]~* s'
+prop s s' par p1 p2 p3 p4 p5 p6 p7 p8  = propG s s' par
+  (authSigs par) [] (authSigs par) refl refl p1 p2 p3 p4 p5 p6 p7 p8
 
 
---Actual Prop1 (Can add all signatures 1 by 1)
-prop1 : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
-        -> datum s ≡ (tok , Collecting v pkh d sigs)
-        -> datum s' ≡ (tok , Collecting v pkh d
-                      (insertList (authSigs par) sigs))
-        -> outVal s ≡ outVal s'
-        -> interval s ≡ interval s'
-        -> value s ≡ value s'
-        -> spends s ≡ spends s'
-        -> threadTokCS s ≡ threadTokCS s'
-        -> tsig s' ≡ finalSig s (makeIs (authSigs par))
-        -> par ⊢ s ~[ (makeIs (authSigs par)) ]~* s'
-prop1 s s' par p1 p2 p3 p4 p5 p6 p7 p8 = prop s s' par (authSigs par) []
-  (authSigs par) refl refl p1 p2 p3 p4 p5 p6 p7 p8 
 
 
 --UniqueInsertLemma sub-lemmas
+
+appendLem x [] b = refl
+appendLem x (a ∷ as) b = cong (λ y → a ∷ y) (appendLem x as b) 
+
+∈Lem [] ys z = here refl
+∈Lem (x ∷ xs) ys z = there (∈Lem xs ys z)
+
 _⊆_ : List a -> List a -> Set
 l1 ⊆ l2 = All (_∈ l2) l1
 
@@ -398,65 +398,65 @@ uil : ∀ (l1 l2 : List PubKeyHash) (pf : Unique l1)
 uil l1 l2 pf = unique-lem (insertList-lem l1 l2) pf
   
 --Multi-Step lemma
-lemmaMultiStep : ∀ (par : MParams) (s s' s'' : State) (is is' : List Redeemer)
+
+multiStepLem : ∀ (par : MParams) (s s' s'' : State) (is is' : List Redeemer)
                    -> par ⊢ s  ~[ is  ]~* s'
                    -> par ⊢ s' ~[ is' ]~* s''
                    -> par ⊢ s  ~[ is ++ is' ]~* s''
-lemmaMultiStep par s .s s'' [] is' nil p2 = p2
-lemmaMultiStep par s s' s'' (x ∷ is) is' (cons {s' = s'''} p1 p2) p3
-  = cons p1 (lemmaMultiStep par s''' s' s'' is is' p2 p3)
+multiStepLem par s .s s'' [] is' nil p2 = p2
+multiStepLem par s s' s'' (x ∷ is) is' (cons {s' = s'''} p1 p2) p3
+  = cons p1 (multiStepLem par s''' s' s'' is is' p2 p3)
+
 
 
 --LiqLemma (Can add signatures 1 by 1 and then pay)
-liqLemma : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
-          -> valid s
+
+liqLem : ∀ { v pkh d sigs tok } (s s' : State) (par : MParams)
+          -> valid s -> validP par
           -> datum s ≡ (tok , Collecting v pkh d sigs)
           -> datum s' ≡ (tok , Holding)
           -> outVal s' ≡ v
           -> value s ≡ value s' + v
-          -> validP par
           -> tsig s' ≡ pkh
           -> par ⊢ s ~[ ((makeIs (authSigs par)) ++ [ Pay ]) ]~* s'
-
-liqLemma {v} {pkh} {d} {sigs} {tok}
+liqLem {v} {pkh} {d} {sigs} {tok}
   s1@record { datum = .(tok , Collecting oV sig d sigs) }
   s2@record { outVal = oV ; tsig = sig } par (Col p1 p2 p3 p4)
-  refl refl refl refl (p5 , p6 , p7) refl
-  = lemmaMultiStep par s1 s' s2 (makeIs (authSigs par)) [ Pay ]
-    (prop1 s1 s' par refl refl refl refl refl refl refl refl)
+  (p5 , p6 , p7) refl refl refl refl refl
+  = multiStepLem par s1 s' s2 (makeIs (authSigs par)) [ Pay ]
+    (prop s1 s' par refl refl refl refl refl refl refl refl)
     (cons (TPay (N.≤-trans p6 (uil (authSigs par) sigs p5))
     refl refl refl refl) nil)
   where
     s' = record
-          { datum = tok , (Collecting oV sig d
-                    (insertList (authSigs par) sigs)) 
+          { datum = tok , (Collecting oV sig d (insertList (authSigs par) sigs)) 
           ; value = s1 .value
           ; outVal = s1 .outVal 
           ; interval = s1 .interval 
-          ; tsig = finalSig s1 (makeIs (authSigs par))
+          ; tsig = finalSig (authSigs par) (tsig s1)
           ; spends = s1 .spends
-          ; threadTokCS = s1 .threadTokCS
-          }
-                                                                             
-
+          ; threadTokCS = s1 .threadTokCS }
 
 rewriteValue : ∀ (a b : Value)
   -> (a + (negValue b)) + b ≡ a
-rewriteValue a b rewrite assocVal a (negValue b) b | commVal (negValue b) b
-  | v-v b | addValIdR a = refl
+rewriteValue a b rewrite assocVal a (negValue b) b
+  | commVal (negValue b) b | v-v b | addValIdR a = refl
   
 rewriteGeq : ∀ (a b : Value)
   -> geq a ((a + (negValue b)) + b) ≡ true
-rewriteGeq a b rewrite rewriteValue a b = geq-refl a
+rewriteGeq a b rewrite rewriteValue a b = geqRefl a
 
 rewriteValue' : ∀ (a b : Value)
   -> b + (a + (negValue b)) ≡ a
-rewriteValue' a b rewrite commVal b (a + (negValue b)) | rewriteValue a b  = refl
+rewriteValue' a b rewrite commVal b (a + (negValue b))
+  | rewriteValue a b  = refl
 
+                                                                             
 
 --Liquidity (For any state that is valid and has valid parameters,
 --there exists another state and some inputs such that we can transition
 --there and have no value left in the contract)
+
 sfin : State
 sfin = record
              { datum = (0 , 0) , Holding
@@ -469,8 +469,7 @@ sfin = record
 
 liquidity : ∀ (par : MParams) (s : State)
           -> invariant s -> validP par
-          -> ∃[ s' ] ∃[ is ] (par ⊢ s ~[ is ]~|* s')
-          
+          -> ∃[ s' ] ∃[ is ] (par ⊢ s ~[ is ]~|* s')      
 liquidity par s@record { datum = (tok , Holding) ; value = value }
   (Hol refl) p@(p2 , p3 , p4)
   with (lovelaces x2MinValue > lovelaces value) in eq
@@ -479,13 +478,13 @@ liquidity par s@record { datum = (tok , Holding) ; value = value }
              ((makeIs (authSigs par)) ++ [ Pay ]) ++ [ Stop ])) ,
              fin {s' = s''} (cons (TPropose (rewriteGeq value minValue)
              (geqSub value minValue minValue (lovelaceLemma value
-             (ltIntFalseToGeq (lovelaces value) (pos 6) eq)))
+             (ltIntFalseToGeq (lovelaces value) (lovelaces x2MinValue) eq))) 
              refl refl refl (beforeLemma (maxWait par) p4))
-             (liqLemma s' s'' par (Col refl (rewriteGeq value minValue) 
+             (liqLem s' s'' par (Col refl (rewriteGeq value minValue) 
              (geqSub value minValue minValue (lovelaceLemma value
-             (ltIntFalseToGeq (lovelaces value) (pos 6) eq))) root)
-             refl refl refl (sym (rewriteValue' value minValue)) p refl))
-             (TStop refl refl) ⟩ ⟩
+             (ltIntFalseToGeq (lovelaces value) (lovelaces x2MinValue) eq))
+             ) root) p refl refl refl (sym (rewriteValue' value minValue))
+             refl)) (TStop refl lovelaceLT) ⟩ ⟩
      where
        s'' = record
               { datum = tok , Holding
@@ -503,24 +502,21 @@ liquidity par s@record { datum = (tok , Holding) ; value = value }
                           toPOSIXTime (maxWait par + 100) 
              ; tsig = s .tsig
              ; spends = s .spends
-             ; threadTokCS = s .threadTokCS }
-             
+             ; threadTokCS = s .threadTokCS }        
 liquidity par record { datum = (tok , Collecting v' pkh' d' sigs') ;
-  value = value ; outVal = outVal ; interval = interval ; tsig = tsig ;
-  spends = spends ; threadTokCS = threadTokCS }
-  (Col refl p2 p3 p4) p@(p7 , p8 , p9)
-  = ⟨ sfin , ⟨ ((Cancel ∷ (Propose (value - minValue) 0 0) ∷
+  value = value } (Col refl p2 p3 p4) p@(p7 , p8 , p9) =
+    ⟨ sfin , ⟨ ((Cancel ∷ (Propose (value - minValue) 0 0) ∷
     ((makeIs (authSigs par)) ++ [ Pay ])) ++ [ Stop ]) ,
     fin {s' = s'''} (cons {s' = s'} (TCancel (ltIntegerLemma d')
     refl refl refl) (cons (TPropose (rewriteGeq value minValue)
     (geqSub value minValue minValue
     (geqAddTrans value v' minValue minValue p2 p3)) refl refl refl
     (beforeLemma (maxWait par) p9))
-    (liqLemma s'' s''' par (Col refl (rewriteGeq value minValue)
+    (liqLem s'' s''' par (Col refl (rewriteGeq value minValue)
     (geqSub value minValue minValue
-    (geqAddTrans value v' minValue minValue p2 p3)) root)
-    refl refl refl (sym (rewriteValue' value minValue)) p refl)))
-    (TStop refl refl) ⟩ ⟩ 
+    (geqAddTrans value v' minValue minValue p2 p3)) root) p
+    refl refl refl (sym (rewriteValue' value minValue)) refl)))
+    (TStop refl lovelaceLT) ⟩ ⟩ 
     where
       s''' = record
              { datum = tok , Holding
@@ -562,11 +558,12 @@ minValLiquidity par s@record { datum = (tok , Holding) ; value = value ; outVal 
 ...| true = ⟨ s , ⟨ [] , (nil , eq) ⟩ ⟩ 
 ...| false = ⟨ s'' , ⟨ (((Propose (value - minValue) 0 0) ∷ ((makeIs (authSigs par)) ++ [ Pay ]))) ,
              (cons (TPropose (rewriteGeq value minValue)
-             (geqSub value minValue minValue (lovelaceLemma value (ltIntFalseToGeq (lovelaces value) (pos 6) eq)))
-             refl refl refl
-             (beforeLemma (maxWait par) p4)) (liqLemma s' s'' par (Col refl (rewriteGeq value minValue) 
-             (geqSub value minValue minValue (lovelaceLemma value (ltIntFalseToGeq (lovelaces value) (pos 6) eq))) root)
-             refl refl refl (sym (rewriteValue' value minValue)) p refl) , refl ) ⟩ ⟩
+             (geqSub value minValue minValue (lovelaceLemma value
+             (ltIntFalseToGeq (lovelaces value) (lovelaces x2MinValue) eq))) refl refl refl
+             (beforeLemma (maxWait par) p4)) (liqLem s' s'' par (Col refl (rewriteGeq value minValue) 
+             (geqSub value minValue minValue (lovelaceLemma value
+             (ltIntFalseToGeq (lovelaces value) (lovelaces x2MinValue) eq))) root) p
+             refl refl refl (sym (rewriteValue' value minValue)) refl) , lovelaceLT ) ⟩ ⟩
      where
        s'' = record
               { datum = tok , Holding
@@ -593,9 +590,9 @@ minValLiquidity par record { datum = (tok , Collecting v' pkh' d' sigs') ; value
              (cons {s' = s'} (TCancel (ltIntegerLemma d') refl refl refl) (cons
              (TPropose (rewriteGeq value minValue)
              (geqSub value minValue minValue (geqAddTrans value v' minValue minValue p2 p3)) refl refl refl
-             (beforeLemma (maxWait par) p9)) (liqLemma s'' s''' par (Col refl (rewriteGeq value minValue)
-             (geqSub value minValue minValue (geqAddTrans value v' minValue minValue p2 p3)) root)
-             refl refl refl (sym (rewriteValue' value minValue)) p refl)) , refl) ⟩ ⟩ 
+             (beforeLemma (maxWait par) p9)) (liqLem s'' s''' par (Col refl (rewriteGeq value minValue)
+             (geqSub value minValue minValue (geqAddTrans value v' minValue minValue p2 p3)) root) p
+             refl refl refl (sym (rewriteValue' value minValue)) refl)) , lovelaceLT) ⟩ ⟩ 
     where
       s''' = record
              { datum = tok , Holding
@@ -645,8 +642,8 @@ getS (tok , lab) ctx = record
               ; threadTokCS = 0 }
 
 -- Initial State when we mint the token and put the smart contract on the blockchain
-getMintS : TokenName -> ScriptContext -> State
-getMintS tn ctx = record
+getMintS : ScriptContext -> State
+getMintS ctx = record
                 { datum = newDatum ctx
                 ; value = newValue ctx
                 ; outVal = 0
@@ -674,6 +671,7 @@ getS' (tok , Collecting v pkh d sigs) ctx = record
              ; spends = iRef ctx
              ; threadTokCS = 0 }
 
+
 -- Getting the Model parameters from the parameters of the validator and minting policy
 getPar : Params -> TxOutRef -> TokenName -> MParams
 getPar p oref tn = record { uniqueId  = oref
@@ -689,6 +687,7 @@ elemTo∈ {sig} {x ∷ sigs} pf with orToSum (sig == x) (elem sig sigs) pf
 ... | inj₂ b = there (elemTo∈ b)
 
 --Validator returning true implies that we can perform a transition
+
 validatorImpliesRunning : ∀ {oref tn} (par : Params)
   (d : Datum) (i : Redeemer) (ctx : ScriptContext)
   -> getMintedAmount ctx ≡ 0
@@ -697,7 +696,6 @@ validatorImpliesRunning : ∀ {oref tn} (par : Params)
      × continuing ctx ≡ true
      × checkTokenIn (d .fst) ctx ≡ true
      × checkTokenOut (d .fst) ctx ≡ true)
-
 validatorImpliesRunning   par (tok , Holding) (Propose v pkh d) ctx@record { inputVal = inputVal ; outputVal = outputVal ; outputDatum = (tok' , Holding) ; continues = continues  } n pf = ⊥-elim (&&7false (checkTokenIn tok ctx) (eqValue outputVal inputVal) (geq inputVal (v + minValue)) (geq v minValue) (notTooLate par d ctx) continues (checkTokenOut tok ctx) pf)
 validatorImpliesRunning par (tok , Holding) (Propose v pkh d) ctx@record { inputVal = inputVal ; outputVal = outputVal ; outputDatum = (tok' , Collecting v' pkh' d' sigs) ; continues = continues } n pf
   rewrite sym (==vto≡ v v' (get (go (checkTokenOut tok ctx) (go continues (go (notTooLate par d ctx) (go (geq v minValue) (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf))))))))) | 
@@ -706,7 +704,6 @@ validatorImpliesRunning par (tok , Holding) (Propose v pkh d) ctx@record { input
   (==lto≡ sigs [] (get (go (d == d') (go (pkh == pkh') (go (eqValue v v') (go (checkTokenOut tok ctx) (go continues (go (notTooLate par d ctx) (go (geq v minValue) (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf)))))))))))) |
   sym (==tto≡ tok tok' (go (sigs == []) (go (d == d') (go (pkh == pkh') (go (eqValue v v') (go (checkTokenOut tok ctx) (go continues (go (notTooLate par d ctx) (go (geq v minValue) (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf))))))))))))
   = TPropose (get (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf))) (get (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf)))) refl refl (==vto≡ outputVal inputVal (get (go (checkTokenIn tok ctx) pf))) (get (go (geq v minValue) (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf))))) , get (go (notTooLate par d ctx) (go (geq v minValue) (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf))))) , get pf , get (go continues (go (notTooLate par d ctx) (go (geq v minValue) (go (geq inputVal (v + minValue)) (go (eqValue outputVal inputVal) (go (checkTokenIn tok ctx) pf))))))
-
 validatorImpliesRunning par (tok , Holding) (Add x) ctx n pf = ⊥-elim (&&false (checkTokenIn tok ctx) pf)
 validatorImpliesRunning par (tok , Holding) Pay ctx n pf = ⊥-elim (&&false (checkTokenIn tok ctx) pf)
 validatorImpliesRunning par (tok , Holding) Cancel ctx n pf = ⊥-elim (&&false (checkTokenIn tok ctx) pf)
@@ -723,7 +720,6 @@ validatorImpliesRunning par (tok , Collecting v pkh d sigs) (Add sig) ctx@record
   (sym (==to≡ sig signature (get (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf))))) refl refl (==vto≡ outputVal inputVal (get (go (checkTokenIn tok ctx) pf))) ,
   get (go (elem sig (authSigs par)) (go (sig == signature) (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf)))) , get pf ,
   get (go continues (go (elem sig (authSigs par)) (go (sig == signature) (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf)))))
-
 validatorImpliesRunning par (tok , Collecting v pkh d sigs) Pay ctx@record { inputVal = inputVal ; outputVal = outputVal ; outputDatum = (tok' , Holding) ; signature = signature ; continues = continues } n pf rewrite 
   sym (==tto≡ tok tok' (go ((outputVal + v) == inputVal) (go (checkPayment pkh v ctx)
   (go (checkTokenOut tok ctx) (go continues (go ((lengthNat sigs) >= (minSigs par)) (go (checkTokenIn tok ctx) pf)))))))
@@ -733,7 +729,6 @@ validatorImpliesRunning par (tok , Collecting v pkh d sigs) Pay ctx@record { inp
   (==vto≡ (getPayment pkh v ctx) v (get (go (checkTokenOut tok ctx) (go continues (go ((lengthNat sigs) >= (minSigs par)) (go (checkTokenIn tok ctx) pf))))))) ,
   get (go ((lengthNat sigs) >= (minSigs par)) (go (checkTokenIn tok ctx) pf)) , get pf , get (go continues (go ((lengthNat sigs) >= (minSigs par)) (go (checkTokenIn tok ctx) pf)))
 validatorImpliesRunning par (tok , Collecting v pkh d sigs) Pay ctx@record { outputDatum = (tok' , Collecting v' pkh' d' sigs') ; continues = continues } n pf = ⊥-elim (&&3false ((lengthNat sigs) >= (par .minSigs)) continues (checkTokenOut tok ctx) (go (checkTokenIn tok ctx) pf))
-
 validatorImpliesRunning par (tok , Collecting v pkh d sigs) Cancel ctx@record { inputVal = inputVal ; outputVal = outputVal ; outputDatum = (tok' , Holding) ; payments = payments ; signature = signature ; continues = continues ; inputRef = inputRef ; mint = mint ; tokCurrSymbol = tokCurrSymbol ; validInterval = validInterval } n pf rewrite sym ( ==tto≡ tok tok' (go (expired d ctx) (go (checkTokenOut tok ctx) (go continues (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf))))))
   = TCancel (get (go (checkTokenOut tok ctx) (go continues (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf))))) refl refl (==vto≡ outputVal inputVal (get (go (checkTokenIn tok ctx) pf))) ,
   get (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf)) , get pf , get (go continues (go (outputVal == inputVal) (go (checkTokenIn tok ctx) pf)))
@@ -746,7 +741,7 @@ validatorImpliesRunning par (tok , Collecting v pkh d sigs) Stop ctx n pf = ⊥-
 mintingImpliesInitial : ∀ (par : Params) (adr : Address) (oref : TxOutRef) (tn : TokenName) (ctx : ScriptContext)
                            -> getMintedAmount ctx ≡ 1
                            -> (pf : agdaPolicy par adr oref tn tt ctx ≡ true)
-                           -> (getPar par oref tn ⊢ getMintS tn ctx
+                           -> (getPar par oref tn ⊢ getMintS ctx
                               × continuing ctx ≡ true
                               × getMintedAmount ctx ≡ 1
                               × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
@@ -805,52 +800,52 @@ runningImpliesValidator : ∀ {oref tn} (par : Params) (d : Datum)
   -> agdaValidator par d i ctx ≡ true
 runningImpliesValidator par (tok , Holding) i ctx
   (TPropose {v} {pkh} {d} p1 p2 refl refl refl p6 , refl , p8 , p9)
-  rewrite v=v (oldValue ctx) | v=v v | n=n pkh | i=i d | t=t tok
+  rewrite v=v (oldValue ctx) | v=v v | n=n pkh | i=i d | ac=ac tok
     | p1 | p2 | p6 | p8 | p9 = refl
 runningImpliesValidator par (tok , Collecting v pkh d sigs) i ctx
   (TAdd {sig} p1 refl refl refl refl , refl , p7 , p8)
-  rewrite v=v (oldValue ctx) | v=v v | n=n pkh | i=i d | t=t tok
+  rewrite v=v (oldValue ctx) | v=v v | n=n pkh | i=i d | ac=ac tok
     | l=l (insert sig sigs) | n=n sig | ∈toElem p1 | p7 | p8 = p8 
 runningImpliesValidator par (tok , Collecting v pkh d sigs) i ctx
   (TPay p1 refl refl refl p5 , refl , p7 , p8)
-  rewrite p5 | v=v v | v=v ((newValue ctx) + v) | t=t tok
+  rewrite p5 | v=v v | v=v ((newValue ctx) + v) | ac=ac tok
     | lengthToLengthNat (minSigs par) sigs p1 | p7 | p8 = refl
 runningImpliesValidator par (tok , Collecting v pkh d sigs) i ctx
   (TCancel p1 refl refl refl , refl , p6 , p7)
-  rewrite v=v (oldValue ctx) | t=t tok | p1 | p6 | p7 = refl
+  rewrite v=v (oldValue ctx) | ac=ac tok | p1 | p6 | p7 = refl
 
 -- Being in the initial model state implies we can mint a token
 initialImpliesMinting : ∀ (par : Params) (adr : Address) (oref : TxOutRef)
-  (tn : TokenName) (top : ⊤) (ctx : ScriptContext)
-  -> (getPar par oref tn ⊢ getMintS tn ctx
+  (tn : TokenName) (ctx : ScriptContext)
+  -> (getPar par oref tn ⊢ getMintS ctx
      × continuing ctx ≡ true
      × getMintedAmount ctx ≡ 1
      × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
-  -> agdaPolicy par adr oref tn top ctx ≡ true
-initialImpliesMinting par adr oref tn top record { outputDatum = ((cs , tn) , Holding) }
+  -> agdaPolicy par adr oref tn tt ctx ≡ true
+initialImpliesMinting par adr oref tn record { outputDatum = ((cs , tn) , Holding) }
   (TStart refl p2 refl p4 p5 p6 , refl , refl , p9)
-  rewrite n=n oref | t=t (cs , tn) | p2 | p4 | p5 | p6 | p9 = refl
+  rewrite n=n oref | ac=ac (cs , tn) | p2 | p4 | p5 | p6 | p9 = refl
 
 -- Getting to the terminal state implies that the validator returns true and a token can be burned
 stopImpliesBoth : ∀ (par : Params) (d : Datum) (adr : Address) (oref : TxOutRef)
-  (tn : TokenName) (top : ⊤) (i : Redeemer) (ctx : ScriptContext)
+  (tn : TokenName) (i : Redeemer) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true)
   -> (agdaValidator par d i ctx &&
-     agdaPolicy par adr oref tn top ctx) ≡ true
-stopImpliesBoth par d adr oref tn top i ctx (TStop refl p2 , refl , refl , p5 )
+     agdaPolicy par adr oref tn tt ctx) ≡ true
+stopImpliesBoth par d adr oref tn i ctx (TStop refl p2 , refl , refl , p5 )
   rewrite p2 | p5 = refl
 
-finalImpliesBoth : ∀ {tn i} (par : Params) (d : Datum) (adr : Address)
-  (oref : TxOutRef) (ctx : ScriptContext)
+finalImpliesBoth : ∀ {oref tn i} (par : Params) (d : Datum)
+  (adr : Address) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true)
   -> (agdaValidator par d i ctx && agdaPolicy par adr oref tn tt ctx) ≡ true
-finalImpliesBoth par d adr oref ctx (TStop refl p2 , refl , refl , p5 )
+finalImpliesBoth par d adr ctx (TStop refl p2 , refl , refl , p5 )
   rewrite p2 | p5 = refl
 
 
@@ -859,7 +854,7 @@ finalImpliesBoth par d adr oref ctx (TStop refl p2 , refl , refl , p5 )
 data Phase : Set where
   Initial  : Phase
   Running  : Phase
-  Final : Phase
+  Final    : Phase
 
 record Argument : Set where
   field
@@ -878,9 +873,6 @@ record _≈_ {A : Set} (f : A -> Bool) (R : A -> Set) : Set where
   field to   : ∀ {a} -> f a ≡ true -> R a
         from : ∀ {a} -> R a        -> f a ≡ true
 
--- If we mint exactly 1 token we are in the Initial Phase
--- If we burn a token and the input is Close, we are in the Terminal Phase
--- Otherwise we are in the Running Phase
 classifier : Argument -> Phase
 classifier record { ctx = record { mint = pos 1 } } = Initial
 classifier record { ctx = record { mint = pos zero } } = Running
@@ -897,7 +889,7 @@ totalF arg with classifier arg
 -- The State Transition System as a relation
 totalR : Argument -> Set
 totalR arg with classifier arg
-... | Initial = getPar (arg .par) (arg .oref) (arg .tn) ⊢ getMintS (arg .tn) (arg .ctx)
+... | Initial = getPar (arg .par) (arg .oref) (arg .tn) ⊢ getMintS (arg .ctx)
                 × continuing (arg .ctx) ≡ true
                 × getMintedAmount (arg .ctx) ≡ 1
                 × checkTokenOutAddr (arg .adr) (ownAssetClass (arg .tn) (arg .ctx)) (arg .ctx) ≡ true
@@ -915,9 +907,7 @@ totalR arg with classifier arg
                  × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true
 
 
-
 -- The equivalence proof
-
 
 totalEquiv : totalF ≈ totalR
 totalEquiv = record
@@ -935,22 +925,24 @@ totalEquiv = record
                ctx@record { mint = (negsuc zero) } } } pf
                → bothImplyFinal par dat adr oref tn red ctx refl pf ;
              { arg@record { par = par ; dat = dat ; red = red ; ctx =
-               ctx@record { mint = (negsuc (N.suc n)) } } } pf
+               ctx@record { mint = (negsuc (suc n)) } } } pf
                → ⊥-elim (&&false (agdaValidator par dat red ctx) pf) }
   ; from = λ { { arg@record { par = par ; dat = dat ; red = red ; ctx =
                  ctx@record { mint = pos zero } } } pf
                  → runningImpliesValidator par dat red ctx pf ;
                { arg@record { par = par ; adr = adr ; oref = oref ;
                  tn = tn ; ctx = ctx@record { mint = pos 1 } } } pf
-                 → initialImpliesMinting par adr oref tn tt ctx pf ;
-               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) } } }
+                 → initialImpliesMinting par adr oref tn ctx pf ;
+               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) }}}
                  (p1 , p2 , () , p4) ;
                { arg@record { par = par ; adr = adr ; oref = oref ; dat = dat ;
                  ctx = ctx@record { mint = (negsuc zero) } } } pf
-                 → finalImpliesBoth par dat adr oref ctx pf ;
-               { arg@record { ctx = ctx@record { mint = (negsuc (N.suc n)) } } }
+                 → finalImpliesBoth par dat adr ctx pf ;
+               { arg@record { ctx = ctx@record { mint = (negsuc (suc n)) }}}
                  (p1 , p2 , () , p4) } }
 
+
+--Contract-specific properties
 
 -- Proof that several components (outVal, interval, tsig, spends, mint, token) of the starting state are irrelevant to the state transition and can be replaced with anything
 inputRewrite : ∀ {oV t sig spn tok} (par : MParams) (s s' : State) (i : Redeemer)
@@ -973,39 +965,33 @@ inputRewrite par s s' Cancel (TCancel x x₁ x₂ x₃) = TCancel x x₁ x₂ x�
 onlyAuthorizedCanSign : ∀ (par : MParams) (s s' : State) (pkh : PubKeyHash)
   -> pkh ∉ par .authSigs
   -> ¬ (par ⊢ s ~[ Add pkh ]~> s')
-onlyAuthorizedCanSign par s s' pkh p1 (TAdd x x₁ x₂ x₃ x₄) = p1 x
-
-\end{code}
+onlyAuthorizedCanSign par s s' pkh p (TAdd p1 p2 p3 p4 p5) = p p1
 
 
-\newcommand\msDF{%
-\begin{code}
 deadlockFreedom : ∀ (s : State) (par : MParams)
           -> valid s -> validP par
           -> ∃[ s' ] ∃[ i ] ((par ⊢ s ~[ i ]~> s') ⊎ (par ⊢ s ~[ i ]~| s'))
-\end{code}
-}
-
-\newcommand\msDFp{%
-\begin{code}
 deadlockFreedom record { datum = (tok , Holding) ; value = value} par p1 p2 with (lovelaces x2MinValue > lovelaces value) in eq
 ...| true = ⟨ s1 , ⟨ Stop , (inj₂ (TStop refl eq)) ⟩ ⟩
   where
   s1 = record
         { datum = (0 , 0) , Collecting 0 0 0 []
-        ; value = unMap []
-        ; outVal = unMap []
+        ; value = emptyValue 
+        ; outVal = emptyValue
         ; interval = (toPOSIXTime 0) , (toPOSIXTime 0)
         ; tsig = 0
         ; spends = 0
         ; threadTokCS = 0
         } 
-...| false = ⟨ s2 , ⟨ (Propose (value - minValue) 1234 0)  , inj₁ (TPropose (rewriteGeq value minValue) (geqSub value minValue minValue (lovelaceLemma value (ltIntFalseToGeq (lovelaces value) (pos 6) eq))) refl refl refl (beforeLemma (maxWait par) (_×_×_.thd3 p2))) ⟩ ⟩
+...| false = ⟨ s2 , ⟨ (Propose (value - minValue) 1234 0)  , inj₁ (TPropose (rewriteGeq value minValue)
+  (geqSub value minValue minValue (lovelaceLemma value
+  (ltIntFalseToGeq (lovelaces value) (lovelaces x2MinValue) eq)))
+  refl refl refl (beforeLemma (maxWait par) (_×_×_.thd3 p2))) ⟩ ⟩
   where
   s2 = record
         { datum = tok , Collecting (value - minValue) 1234 0 []
         ; value = value
-        ; outVal = unMap []
+        ; outVal = emptyValue
         ; interval = (toPOSIXTime (maxWait par)) , (toPOSIXTime (maxWait par + 100))
         ; tsig = 0
         ; spends = 0
@@ -1016,7 +1002,7 @@ deadlockFreedom s@record { datum = (tok , Collecting v pkh d sigs) } par p1 p2 =
   s2 = record
         { datum = tok , Holding
         ; value = s .value
-        ; outVal = unMap []
+        ; outVal = emptyValue 
         ; interval = (toPOSIXTime (d + 1)) , (toPOSIXTime (d + 100))
         ; tsig = 0
         ; spends = 0
@@ -1024,5 +1010,5 @@ deadlockFreedom s@record { datum = (tok , Collecting v pkh d sigs) } par p1 p2 =
         } 
 
 \end{code}
-}
+
 

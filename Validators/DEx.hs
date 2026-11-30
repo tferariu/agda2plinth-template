@@ -23,7 +23,7 @@ checkRational :: Rational -> Bool
 checkRational r = numerator r > 0 && denominator r > 0
 
 ratioCompare :: Integer -> Integer -> Rational -> Bool
-ratioCompare a b r = a * numerator r <= b * denominator r
+ratioCompare amt pay r = amt * numerator r <= pay * denominator r
 
 checkPaymentRatio ::
                   PubKeyHash ->

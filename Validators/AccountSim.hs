@@ -9,8 +9,8 @@ type Datum = (AssetClass, Label)
 
 data Redeemer = Open PubKeyHash
               | Close PubKeyHash
-              | Withdraw PubKeyHash Value
               | Deposit PubKeyHash Value
+              | Withdraw PubKeyHash Value
               | Transfer PubKeyHash PubKeyHash Value
               | Stop
 

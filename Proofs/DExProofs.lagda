@@ -1,4 +1,4 @@
-\begin{code}
+\begin{code}[hide]
 open import Validators.DEx
 open import Lib
 open import Value
@@ -36,17 +36,20 @@ module Proofs.DExProofs where
 -- Model and proofs for the Limit Order Book Distributed Exchange contract
 
 -- The States of the State Transition System
+
 record State : Set where
   field
     datum       : Datum
     value       : Value  
-    payVal      : Value
+    outVal      : Value
     tsig        : PubKeyHash
     spends      : TxOutRef
     threadTokCS : CurrencySymbol
 open State
 
+
 -- Model paramets consisting of the combined parameters of the validator and minting policy
+
 record MParams : Set where
     field
         uniqueId         : TxOutRef
@@ -55,11 +58,12 @@ record MParams : Set where
         buyCurr          : AssetClass
 open MParams public
 
+
 -- Transition Rules of the State Transition Model
 
 -- Initial State Transition
-data _⊢_ : MParams -> State -> Set where
 
+data _⊢_ : MParams -> State -> Set where
   TStart : ∀ {par s l}
     -> datum s ≡ ((threadTokCS s , threadTokName par) , l)
     -> uniqueId par ≡ spends s 
@@ -67,14 +71,14 @@ data _⊢_ : MParams -> State -> Set where
     -------------------
     -> par ⊢ s
 
--- Running State Transitions
+--Running State Transitions
+
 data _⊢_~[_]~>_ : MParams -> State -> Redeemer -> State -> Set where
- 
   TUpdate : ∀ {v r s s' par}
     -> owner (snd (datum s)) ≡ tsig s'
     -> value s' ≡ v 
-    -> datum s' ≡ ((fst (datum s)) , (record { ratio = r ;
-                  owner = owner (snd (datum s)) })) 
+    -> datum s' ≡ ((fst (datum s)) ,
+                  (record { ratio = r ; owner = owner (snd (datum s)) })) 
     -> checkRational r ≡ true 
     -> geq v minValue ≡ true
     -------------------
@@ -83,20 +87,20 @@ data _⊢_~[_]~>_ : MParams -> State -> Redeemer -> State -> Set where
   TExchange : ∀ {amt pkh s s' par}
     -> value s' + assetClassValue (sellCurr par) amt ≡ value s 
     -> datum s' ≡ datum s
-    -> ratioCompare amt (assetClassValueOf (payVal s') (buyCurr par))
+    -> ratioCompare amt (assetClassValueOf (outVal s') (buyCurr par))
        (ratio (snd (datum s))) ≡ true
-    -> geq (payVal s') minValue ≡ true
+    -> geq (outVal s') minValue ≡ true
     -------------------
     -> par ⊢ s ~[ (Exchange amt pkh) ]~> s'
 
--- Terminal State Transition
-data _⊢_~[_]~|_ : MParams -> State -> Redeemer -> State -> Set where
+--Final State Transition
 
+data _⊢_~[_]~|_ : MParams -> State -> Redeemer -> State -> Set where
   TStop : ∀ {s s' par}
     -> owner (snd (datum s)) ≡ tsig s'
     -------------------
     -> par ⊢ s ~[ Stop ]~| s'
-    
+
 
 --Multi-Step Transition
 data _⊢_~[_]~*_ : MParams -> State -> List Redeemer -> State -> Set where
@@ -119,14 +123,16 @@ data _⊢_~[_]~|*_ : MParams -> State -> List Redeemer -> State -> Set where
     -------------------------
     -> par ⊢ s ~[ (is ++ [ i ]) ]~|* s''
 
--- State Validity Predicate
+-- Validity Predicate
+
 valid : State -> Set 
 valid s = checkRational (ratio (snd (datum s))) ≡ true 
 
 validP : MParams -> Set
 validP par = true ≡ true
 
---State Validity Invariant
+--Validity Invariant
+
 validStateInitial : ∀ {s par}
   -> par ⊢ s
   -> valid s
@@ -139,21 +145,22 @@ validStateTransition : ∀ {s s' : State} {i par}
 validStateTransition v (TUpdate p1 p2 refl p4 p5) = p4
 validStateTransition v (TExchange p1 refl p3 p4) = v
 
+
 invariant = valid
 
 --Liquidity (For any state that is valid and has valid parameters,
 --there exists another state and some inputs such that we can transition
 --there and have no value left in the contract)
+
 liquidity : ∀ (par : MParams) (s : State) 
           -> invariant s -> validP par
           -> ∃[ s' ] ∃[ is ] ((par ⊢ s ~[ is ]~|* s'))
-
 liquidity par s p1 p2 = ⟨ s' , ⟨  Stop ∷ [] , (fin nil (TStop refl)) ⟩ ⟩
   where
     s' = record
           { datum = datum s
           ; value = emptyValue
-          ; payVal = emptyValue
+          ; outVal = emptyValue
           ; tsig = owner (snd (datum s))
           ; spends = 0
           ; threadTokCS = 0 }
@@ -172,17 +179,17 @@ getS : Datum -> ScriptContext -> State
 getS (tok , lab) ctx = record
               { datum = (tok , lab)
               ; value = oldValue ctx
-              ; payVal = 0
+              ; outVal = 0
               ; tsig = 0 
               ; spends = 0 
               ; threadTokCS = 0 }
 
 -- Initial State when we mint the token and put the smart contract on the blockchain
-getMintS : TokenName -> ScriptContext -> State
-getMintS tn ctx = record
+getMintS : ScriptContext -> State
+getMintS ctx = record
              { datum = newDatum ctx
              ; value = newValue ctx
-             ; payVal = 0
+             ; outVal = 0
              ; tsig = sig ctx
              ; spends = iRef ctx
              ; threadTokCS = ownCurrencySymbol ctx }
@@ -192,7 +199,7 @@ getS' : Datum -> ScriptContext -> State
 getS' (tok , lab) ctx = record
              { datum = newDatum ctx
              ; value = newValue ctx
-             ; payVal = getPayment (owner lab) ctx
+             ; outVal = getPayment (owner lab) ctx
              ; tsig = sig ctx
              ; spends = iRef ctx
              ; threadTokCS = tok .fst }
@@ -269,7 +276,7 @@ mintingImpliesInitial : ∀ (par : Params) (adr : Address)
   (oref : TxOutRef) (tn : TokenName) (ctx : ScriptContext)
   -> getMintedAmount ctx ≡ 1
   -> (pf : agdaPolicy par adr oref tn tt ctx ≡ true)
-  -> (getPar par oref tn ⊢ getMintS tn ctx
+  -> (getPar par oref tn ⊢ getMintS ctx
       × continuing ctx ≡ true
       × getMintedAmount ctx ≡ 1
       × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
@@ -309,35 +316,35 @@ runningImpliesValidator : ∀ {oref tn} (par : Params) (d : Datum)
   -> agdaValidator par d i ctx ≡ true
   
 runningImpliesValidator par d (Update v r) ctx ((TUpdate refl refl refl p4 p5) , refl , p7 , p8 )
-  rewrite p4 | p5 | n=n (owner (d .snd)) | v=v v | t=t (d .fst) | i=i (num r) | i=i (den r) | p7 | p8 = refl 
+  rewrite p4 | p5 | n=n (owner (d .snd)) | v=v v | ac=ac (d .fst) | i=i (num r) | i=i (den r) | p7 | p8 = refl 
 runningImpliesValidator record { sellCurr = sellC ; buyCurr = buyC } d (Exchange amt pkh) ctx ((TExchange refl refl p3 p4) , refl , p6 , p7 )
   rewrite p3 | p4 | p6 | p7
     | v=v (newValue ctx + assetClassValue sellC amt)
-    | t=t (d .fst) | i=i (num (ratio (d .snd))) | i=i (den (ratio (d .snd))) 
+    | ac=ac (d .fst) | i=i (num (ratio (d .snd))) | i=i (den (ratio (d .snd))) 
     | n=n (owner (snd d)) = refl
     
 -- Being in the initial model state implies we can mint a token
 initialImpliesMinting : ∀ (par : Params) (adr : Address)
-  (oref : TxOutRef) (tn : TokenName) (top : ⊤) (ctx : ScriptContext)
-  -> (getPar par oref tn ⊢ getMintS tn ctx
+  (oref : TxOutRef) (tn : TokenName) (ctx : ScriptContext)
+  -> (getPar par oref tn ⊢ getMintS ctx
      × continuing ctx ≡ true
      × getMintedAmount ctx ≡ 1
      × checkTokenOut (ownAssetClass tn ctx) ctx ≡ true)
-  -> agdaPolicy par adr oref tn top ctx ≡ true
+  -> agdaPolicy par adr oref tn tt ctx ≡ true
 
-initialImpliesMinting record { sellCurr = sellC ; buyCurr = buyC } adr oref tn top ctx ((TStart refl refl p3) , refl , refl , p6 )
-  rewrite t=t (ownAssetClass tn ctx) | n=n oref | p3 | p6 = refl
+initialImpliesMinting record { sellCurr = sellC ; buyCurr = buyC } adr oref tn ctx ((TStart refl refl p3) , refl , refl , p6 )
+  rewrite ac=ac (ownAssetClass tn ctx) | n=n oref | p3 | p6 = refl
   
 -- Getting to the terminal state implies that the validator returns true and a token can be burned
-finalImpliesBoth : ∀ {tn i} (par : Params) (d : Datum)
-  (adr : Address) (oref : TxOutRef) (ctx : ScriptContext)
+finalImpliesBoth : ∀ {oref tn i} (par : Params) (d : Datum)
+  (adr : Address) (ctx : ScriptContext)
   -> (getPar par oref tn ⊢ getS d ctx ~[ i ]~| getS' d ctx
      × continuing ctx ≡ false
      × getMintedAmount ctx ≡ -1
      × checkTokenIn (d .fst) ctx ≡ true)
   -> ((agdaValidator par d i ctx && agdaPolicy par adr oref tn tt ctx) ≡ true)
 
-finalImpliesBoth par d adr oref ctx ((TStop refl) , refl , refl , p4 ) rewrite n=n (owner (d .snd)) | p4 = refl
+finalImpliesBoth par d adr ctx ((TStop refl) , refl , refl , p4 ) rewrite n=n (owner (d .snd)) | p4 = refl
 
 -- Defining the components for the equivalence relation between the model and the validator.
 
@@ -364,9 +371,6 @@ record _≈_ {A : Set} (f : A -> Bool) (R : A -> Set) : Set where
         from : ∀ {a} -> R a        -> f a ≡ true
 
 
--- If we mint exactly 1 token we are in the Initial Phase
--- If we burn a token and the input is Close, we are in the Final Phase
--- Otherwise we are in the Running Phase
 classifier : Argument -> Phase
 classifier record { ctx = record { mint = pos 1 } } = Initial
 classifier record { ctx = record { mint = pos zero } } = Running
@@ -376,18 +380,19 @@ classifier _ = Final
 -- The Validator as a function returning a boolean
 totalF : Argument -> Bool
 totalF arg with classifier arg
-... | Initial  = agdaPolicy (arg .par) (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
+... | Initial  =
+  agdaPolicy (arg .par) (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
 ... | Running  = agdaValidator (arg .par) (arg .dat) (arg .red) (arg .ctx) 
-... | Final = agdaValidator (arg .par) (arg .dat) (arg .red) (arg .ctx) &&
-                 agdaPolicy (arg .par) (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
+... | Final    = agdaValidator (arg .par) (arg .dat) (arg .red) (arg .ctx) &&
+  agdaPolicy (arg .par) (arg .adr) (arg .oref) (arg .tn) tt (arg .ctx)
 
 -- The State Transition System as a relation
 totalR : Argument -> Set
 totalR arg with classifier arg
-... | Initial  = getPar (arg .par) (arg .oref) (arg .tn) ⊢ getMintS (arg .tn) (arg .ctx)
+... | Initial  = getPar (arg .par) (arg .oref) (arg .tn) ⊢ getMintS (arg .ctx)
                 × continuing (arg .ctx) ≡ true
                 × getMintedAmount (arg .ctx) ≡ 1
-                × checkTokenOutAddr (arg .adr) (ownAssetClass (arg .tn) (arg .ctx)) (arg .ctx) ≡ true
+                × checkTokenOut (ownAssetClass (arg .tn) (arg .ctx)) (arg .ctx) ≡ true
 ... | Running  = getPar (arg .par) (arg .oref) (arg .tn) ⊢ getS (arg .dat) (arg .ctx)  ~[ (arg .red) ]~> getS' (arg .dat) (arg .ctx)
   × continuing (arg .ctx) ≡ true
                 × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true
@@ -397,7 +402,6 @@ totalR arg with classifier arg
                  × getMintedAmount (arg .ctx) ≡ -1
                  × checkTokenIn (arg .dat .fst) (arg .ctx) ≡ true
 
--- Lemma for when the input is Close
 
 -- The Equivalence Proof
 totalEquiv : totalF ≈ totalR
@@ -416,52 +420,43 @@ totalEquiv = record
                ctx@record { mint = (negsuc zero) } } } pf
                → bothImplyFinal par dat adr oref tn red ctx refl pf ;
              { arg@record { par = par ; dat = dat ; red = red ; ctx =
-               ctx@record { mint = (negsuc (N.suc n)) } } } pf
+               ctx@record { mint = (negsuc (suc n)) } } } pf
                → ⊥-elim (&&false (agdaValidator par dat red ctx) pf) }
   ; from = λ { { arg@record { par = par ; dat = dat ; red = red ; ctx =
                  ctx@record { mint = pos zero } } } pf
                  → runningImpliesValidator par dat red ctx pf ;
                { arg@record { par = par ; adr = adr ; oref = oref ;
                  tn = tn ; ctx = ctx@record { mint = pos 1 } } } pf
-                 → initialImpliesMinting par adr oref tn tt ctx pf ;
-               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) } } }
+                 → initialImpliesMinting par adr oref tn ctx pf ;
+               { arg@record { ctx = ctx@record { mint = pos (suc (suc n)) }}}
                  (p1 , p2 , () , p4) ;
                { arg@record { par = par ; adr = adr ; oref = oref ; dat = dat ;
                  ctx = ctx@record { mint = (negsuc zero) } } } pf
-                 → finalImpliesBoth par dat adr oref ctx pf ;
-               { arg@record { ctx = ctx@record { mint = (negsuc (N.suc n)) } } }
+                 → finalImpliesBoth par dat adr ctx pf ;
+               { arg@record { ctx = ctx@record { mint = (negsuc (suc n)) }}}
                  (p1 , p2 , () , p4) } }
+
+
+--Contract-specific properties
 
 onlyOwnerCanStop : ∀ (par : MParams) (s s' : State)
   -> s' .tsig ≢ s .datum .snd .owner
-  -> ¬ (par ⊢ s ~[ Stop ]~> s')
-onlyOwnerCanStop par s s' p1 ()
+  -> ¬ (par ⊢ s ~[ Stop ]~| s')
+onlyOwnerCanStop par s s' p1 (TStop refl) = p1 refl
 
-
-\end{code}
-
-
-
-\newcommand\mDF{%
-\begin{code}
 deadlockFreedom : ∀ (s : State) (par : MParams)
           -> valid s
           -> ∃[ s' ] ∃[ i ] ((par ⊢ s ~[ i ]~> s') ⊎ (par ⊢ s ~[ i ]~| s'))
-\end{code}
-}
-
-\newcommand\mDFp{%
-\begin{code}
 deadlockFreedom s par p = ⟨ s' , ⟨ Stop , (inj₂ (TStop refl)) ⟩ ⟩
   where
   s' = record
         { datum = (0 , 0) ,
           record { ratio = record { num = 0 ; den = 0 } ; owner = 0 }
-        ; value = unMap []
-        ; payVal = unMap []
+        ; value = emptyValue
+        ; outVal = emptyValue
         ; tsig = s .datum .snd .owner
         ; spends = 0
-        ; threadTokCS = 0
-        }
+        ; threadTokCS = 0 }
+        
 \end{code}
-}
+

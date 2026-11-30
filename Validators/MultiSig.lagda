@@ -1,4 +1,4 @@
-\begin{code}
+\begin{code}[hide]
 open import Haskell.Prelude 
 open import Lib
 open import Value
@@ -6,6 +6,7 @@ open import Value
 module Validators.MultiSig where
 
 -- Defining the types of our Plinth Datum, referred to as Label in Agda
+
 data Label : Set where
   Holding : Label
   Collecting : Value -> PubKeyHash -> Integer -> List PubKeyHash -> Label
@@ -28,7 +29,7 @@ record ScriptContext : Set where
         inputRef      : TxOutRef
         mint          : Integer
         tokCurrSymbol : CurrencySymbol
-        validInterval : Interval
+        validInterval : POSIXTimeRange
 
 -- Functions equivalent to Plinth ScriptContext functions or provided by our template
 --https://plutus.cardano.intersectmbo.org/haddock/latest/plutus-ledger-api/PlutusLedgerApi-V3-Data-Contexts.html#t:ScriptContext
@@ -89,20 +90,15 @@ newValueAddr adr ctx = newValue ctx
 checkTokenOutAddr : Address -> AssetClass -> ScriptContext -> Bool
 checkTokenOutAddr adr = checkTokenOut
 
---checkPayment' : PubKeyHash -> Value -> List (PubKeyHash × Value) -> Bool
---checkPayment' pkh v [] = False
---checkPayment' pkh v ((pkh' , v') ∷ xs) = if pkh == pkh' && v == v' then True else checkPayment' pkh v xs
-
 checkPayment : PubKeyHash -> Value -> ScriptContext -> Bool
 checkPayment pkh v ctx = getPayment pkh v ctx == v
 
---checkPayment' pkh v (ScriptContext.payments ctx)
 
-
-validRange : ScriptContext -> Interval
+validRange : ScriptContext -> POSIXTimeRange
 validRange ctx = ScriptContext.validInterval ctx
 
 -- The type of the Plinth Redeemer, referred to as Input in Agda
+
 data Redeemer : Set where
   Propose : Value -> PubKeyHash -> Integer -> Redeemer
   Add     : PubKeyHash -> Redeemer
@@ -113,6 +109,7 @@ data Redeemer : Set where
 {-# COMPILE AGDA2HS Redeemer #-}
 
 -- The type of the smart contract parameters
+
 record Params : Set where
     no-eta-equality
     pattern
@@ -125,13 +122,13 @@ open Params public
 {-# COMPILE AGDA2HS Params #-}
 
 -- Helper functions of the validator
+
+
 insert : PubKeyHash -> List PubKeyHash -> List PubKeyHash
 insert pkh [] = (pkh ∷ [])
 insert pkh (x ∷ l') = if (pkh == x)
   then (x ∷ l')
   else (x ∷ (insert pkh l'))
-
-{-# COMPILE AGDA2HS insert #-}
 
 expired : Integer -> ScriptContext -> Bool
 expired d ctx = before (record { getPOSIXTime = d }) (validRange ctx) 
@@ -140,38 +137,40 @@ notTooLate : Params -> Integer -> ScriptContext -> Bool
 notTooLate par d ctx =
   before (record { getPOSIXTime = d - (maxWait par) }) (validRange ctx)
 
+{-# COMPILE AGDA2HS insert #-}
 {-# COMPILE AGDA2HS expired #-}
 {-# COMPILE AGDA2HS notTooLate #-}
 
 -- The Validator
+
 agdaValidator : Params -> Datum -> Redeemer -> ScriptContext -> Bool
-agdaValidator param (tok , lab) red ctx = checkTokenIn tok ctx &&
+agdaValidator par (tok , lab) red ctx = checkTokenIn tok ctx &&
   (case (lab , red) of λ where
     (Holding , (Propose v pkh d)) ->
       newValue ctx == oldValue ctx && geq (oldValue ctx) (v + minValue) &&
-      geq v minValue && notTooLate param d ctx && continuing ctx &&
+      geq v minValue && notTooLate par d ctx && continuing ctx &&
       checkTokenOut tok ctx && (case (newDatum ctx) of λ where
         (tok' , Holding) -> False
         (tok' , (Collecting v' pkh' d' sigs')) ->
           v == v' && pkh == pkh' && d == d' && sigs' == [] && tok == tok' )
     ((Collecting v pkh d sigs) , (Add sig)) ->
       newValue ctx == oldValue ctx && checkSigned sig ctx &&
-      elem sig (authSigs param) && continuing ctx &&
+      elem sig (authSigs par) && continuing ctx &&
       checkTokenOut tok ctx && (case (newDatum ctx) of λ where
         (tok' , Holding) -> False
         (tok' , (Collecting v' pkh' d' sigs')) ->
           v == v' && pkh == pkh' && d == d' &&
           sigs' == insert sig sigs && tok == tok' )
-    ((Collecting v pkh d sigs) , Pay) ->
-      (lengthNat sigs) >= (minSigs param) && continuing ctx &&
-      (checkTokenOut tok ctx) && (case (newDatum ctx) of λ where
-        (tok' , Holding) -> checkPayment pkh v ctx &&
-          ((newValue ctx) + v) == oldValue ctx && tok == tok'
-        (tok' , (Collecting v' pkh' d' sigs')) -> False)
     ((Collecting v pkh d sigs) , Cancel) ->
       newValue ctx == oldValue ctx && continuing ctx &&
       (checkTokenOut tok ctx) && (case (newDatum ctx) of λ where
         (tok' , Holding) -> expired d ctx && tok == tok'
+        (tok' , (Collecting v' pkh' d' sigs')) -> False)
+    ((Collecting v pkh d sigs) , Pay) ->
+      (lengthNat sigs) >= (minSigs par) && continuing ctx &&
+      (checkTokenOut tok ctx) && (case (newDatum ctx) of λ where
+        (tok' , Holding) -> checkPayment pkh v ctx &&
+          ((newValue ctx) + v) == oldValue ctx && tok == tok'
         (tok' , (Collecting v' pkh' d' sigs')) -> False)
     (Holding , Stop) -> lovelaces x2MinValue > lovelaces (oldValue ctx) &&
       not (continuing ctx) && checkTokenBurned tok ctx
@@ -181,6 +180,7 @@ agdaValidator param (tok , lab) red ctx = checkTokenIn tok ctx &&
 {-# COMPILE AGDA2HS agdaValidator #-}
 
 -- Helper functions of the Minting Policy Script
+
 checkDatum : Address -> TokenName -> ScriptContext -> Bool
 checkDatum addr tn ctx = case (newDatumAddr addr ctx) of λ where
   (tok , Holding) -> ownAssetClass tn ctx == tok
@@ -198,13 +198,8 @@ checkParams : Params -> Bool
 checkParams par  = (noDups (par .authSigs)) &&
   (lengthNat (par .authSigs) >= par .minSigs) && par .maxWait > 0 
 
-
-{-# COMPILE AGDA2HS noDups #-}
-{-# COMPILE AGDA2HS checkParams #-}
-{-# COMPILE AGDA2HS checkDatum #-}
-{-# COMPILE AGDA2HS checkValue #-}
-
 -- The Thread Token Minting Policy
+
 agdaPolicy : Params -> Address -> TxOutRef -> TokenName ->
   ⊤ -> ScriptContext -> Bool
 agdaPolicy par addr oref tn _ ctx =
@@ -217,6 +212,12 @@ agdaPolicy par addr oref tn _ ctx =
        else False
   where
     amt = getMintedAmount ctx
+
+
+{-# COMPILE AGDA2HS noDups #-}
+{-# COMPILE AGDA2HS checkParams #-}
+{-# COMPILE AGDA2HS checkDatum #-}
+{-# COMPILE AGDA2HS checkValue #-}
 
 {-# COMPILE AGDA2HS agdaPolicy #-}
 
